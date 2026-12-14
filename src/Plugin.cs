@@ -1,4 +1,7 @@
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Providers;
+using MediaBrowser.Model.IO;
+using MediaBrowser.Model.Entities;
 using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
@@ -135,9 +138,9 @@ public sealed class Provider(ILogger<Provider> log, ILibraryManager library, IUs
 }
 
 [ApiController, Route("ImnitaIntros/v2"), Authorize(Policy=Policies.RequiresElevation)]
-public sealed class IntrosController(ILibraryManager library) : ControllerBase
+public sealed class IntrosController(ILibraryManager library, IFileSystem filesystem, ILogger<IntrosController> log) : ControllerBase
 {
-    private static readonly object ScanLock=new();
+    private static readonly SemaphoreSlim ScanLock=new(1,1);
 
     [HttpGet("Health")]
     public ActionResult Health() => Ok(new { Plugin.Instance.Duplicate, Plugin.Instance.Maintenance, Skips=Plugin.Instance.Selector.Skips(), Counts=Plugin.Instance.Selector.Counts() });
@@ -160,7 +163,7 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
             var files=new DirectoryInfo(cfg.Folder).EnumerateFiles().ToArray();
             var names=files.Where(IsClip).Select(f=>f.Name).ToHashSet();
             return Ok(new {
-                State="Ready", Files=names.Count,
+                State="Ready", Files=names.Count, Sizes=files.Where(IsClip).ToDictionary(f=>f.Name,f=>f.Length),
                 Archives=files.Count(f=>f.Extension.Equals(".zip",StringComparison.OrdinalIgnoreCase)),
                 Missing=cfg.Clips.Where(c=>!names.Contains(c.File)).Select(c=>c.File).ToArray(),
                 Added=names.Except(cfg.Clips.Select(c=>c.File)).Count()
@@ -172,31 +175,76 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
         }
     }
 
+    // Inspect stored streams only when an administrator opens Rotation. No playback
+    // sessions, file probing or network requests are started on the playback path.
+    [HttpGet("Details")]
+    public ActionResult Details()
+    {
+        if (Plugin.Instance.Duplicate) return Conflict();
+        var cfg=Plugin.Instance.Configuration;
+        var rows=new List<object>();
+        foreach (var clip in cfg.Clips)
+        {
+            try
+            {
+                if (library.GetItemById(clip.ItemId) is not Video video ||
+                    video.Path!=Path.Combine(cfg.Folder,clip.File)) continue;
+                var file=new FileInfo(video.Path);
+                if (!file.Exists || !IsClip(file)) continue;
+                var streams=video.GetMediaStreams();
+                var v=streams.FirstOrDefault(s=>s.Type==MediaStreamType.Video && !s.IsExternal);
+                var a=streams.FirstOrDefault(s=>s.Type==MediaStreamType.Audio && !s.IsExternal);
+                rows.Add(new {
+                    clip.ItemId, Bytes=file.Length, Ticks=video.RunTimeTicks,
+                    Stale=Changed(video,file), Video=v?.Codec, Width=v?.Width, Height=v?.Height,
+                    Fps=v?.AverageFrameRate ?? v?.RealFrameRate, Profile=v?.Profile, Level=v?.Level,
+                    PixelFormat=v?.PixelFormat, Audio=a?.Codec, AudioProfile=a?.Profile, Channels=a?.Channels, SampleRate=a?.SampleRate
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                log.LogWarning(ex,"Could not read a preroll during inspection");
+            }
+        }
+        return Ok(rows);
+    }
+
+    private static bool Changed(Video video,FileInfo file) =>
+        video.Size!=file.Length || Math.Abs((video.DateModified-file.LastWriteTimeUtc).TotalSeconds)>1;
+
     private static bool IsClip(FileInfo f) =>
         f.Extension.Equals(".mp4",StringComparison.OrdinalIgnoreCase) && f.LinkTarget==null &&
         !f.Name.StartsWith('.') && !f.Name.StartsWith("Weave-",StringComparison.OrdinalIgnoreCase) && f.Length>0;
 
     [HttpPost("Scan")]
-    public ActionResult Scan() => Plugin.Instance.Duplicate ? Conflict() : ScanFolder(Plugin.Instance.Configuration);
+    public Task<ActionResult> Scan(CancellationToken token) => ScanFolder(null,token);
+
+    [HttpPost("Rescan")]
+    public Task<ActionResult> Rescan(CancellationToken token) => ScanFolder(null,token,true);
 
     [HttpPost("Apply")]
-    public ActionResult Apply([FromBody] ImnitaSettings settings) => ScanFolder(settings);
+    public Task<ActionResult> Apply([FromBody] ImnitaSettings settings, CancellationToken token) => ScanFolder(settings,token);
 
-    private ActionResult ScanFolder(ImnitaSettings settings)
+    private async Task<ActionResult> ScanFolder(ImnitaSettings? settings, CancellationToken token, bool full=false)
     {
         if (Plugin.Instance.Duplicate) return Conflict();
-        lock(ScanLock)
+        await ScanLock.WaitAsync(token);
+        try
         {
             var p=Plugin.Instance;
-            var cfg=settings;
+            var cfg=settings ?? p.Configuration;
+            var refreshed=0;
             if (!Path.IsPathFullyQualified(cfg.Folder) || !Directory.Exists(cfg.Folder))
                 return BadRequest("Choose a readable absolute directory on the Jellyfin server.");
             var files=new DirectoryInfo(cfg.Folder).EnumerateFiles()
                 .Where(IsClip).OrderBy(f=>f.Name).ToList();
             if (files.Count==0) return BadRequest("No MP4s found. Check your server mount.");
             var next=new List<Clip>();
+            var oldNames=cfg.Clips.Select(c=>c.File).ToHashSet();
+            var problems=new List<string>();
             foreach(var file in files)
             {
+                token.ThrowIfCancellationRequested();
                 var video=library.FindByPath(file.FullName,false) as Video;
                 if (video==null)
                 {
@@ -204,13 +252,43 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
                         Path=file.FullName, ProviderIds=new() { ["ImnitaIntros"]=file.Name } };
                     library.CreateItem(video,null);
                 }
-                var clip=cfg.Clips.FirstOrDefault(c=>c.File==file.Name) ?? Collection.New(file.Name,video.Id);
-                clip.ItemId=video.Id;
+                if (full || Changed(video,file) || video.RunTimeTicks is null or <=0)
+                {
+                    try
+                    {
+                        // Probe one file at a time. Full rescans also cover replacements
+                        // that kept exactly the same length and timestamp.
+                        var options=new MetadataRefreshOptions(new DirectoryService(filesystem))
+                        {
+                            MetadataRefreshMode=MetadataRefreshMode.FullRefresh,
+                            ImageRefreshMode=MetadataRefreshMode.None,
+                            ForceSave=true
+                        };
+                        await video.RefreshMetadata(options,token);
+                        refreshed++;
+                        if (video.RunTimeTicks is null or <=0 || video.Size!=file.Length)
+                            problems.Add(file.Name);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        log.LogWarning(ex,"Could not inspect {File}",file.Name);
+                        problems.Add(file.Name);
+                    }
+                }
+                var saved=cfg.Clips.FirstOrDefault(c=>c.File==file.Name);
+                var clip=saved==null ? Collection.New(file.Name,video.Id) : new Clip {
+                    File=file.Name, ItemId=video.Id, Enabled=saved.Enabled,
+                    Everyday=saved.Everyday, Weight=saved.Weight, Match=saved.Match
+                };
+                if (saved==null && problems.Contains(file.Name)) clip.Enabled=false;
                 next.Add(clip);
             }
+            token.ThrowIfCancellationRequested();
+            var names=next.Select(c=>c.File).ToHashSet();
             cfg.Clips=next.ToArray();
             p.UpdateConfiguration(cfg);
-            return Ok(new { Count=next.Count });
+            return Ok(new { Count=next.Count, Refreshed=refreshed, Added=names.Except(oldNames).ToArray(), Removed=oldNames.Except(names).ToArray(), Problems=problems.ToArray() });
         }
+        finally { ScanLock.Release(); }
     }
 }

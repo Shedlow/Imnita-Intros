@@ -31,6 +31,12 @@
 .mi .miTags span{background:#302941;color:#e0d1ff;border-radius:8px;padding:.46em .65em;font-size:.9em;overflow-wrap:anywhere}
 .mi .miError{color:#ffbc94}
 .mi .miGood{color:#8bdfc1}
+.mi .miReason{margin:.45em 0 0;max-width:64ch}
+.mi #miIssueCount{font-variant-numeric:tabular-nums;margin-left:.25em}
+.mi .miTabs button[aria-pressed=false] .miAttention{color:#ffbc94}
+.mi .miSpecs{display:block;overflow-wrap:anywhere;line-height:1.55}
+.mi .miCheck{display:flex;flex-wrap:wrap;align-items:center;gap:.35em 1em;font-size:.92em;margin-top:.48em}
+.mi .miCheck small{flex:1 1 22em}
 .mi .miDetail{padding:.9em 0 0}
 .mi .miDetail p{margin-top:.7em}
 .mi .miDetail input:not([type=checkbox]),.mi .miCard label input:not([type=checkbox]){display:block;margin-top:.36em}
@@ -44,12 +50,12 @@
 <p id="miHealth" role="status">Checking the server folder…</p>
 <div class="miStats"><span><b id="miTotal">–</b>Scanned</span><span><b id="miDaily">–</b>Everyday</span><span><b id="miScheduled">–</b>Events on</span></div>
 </div>
-<div class="miTabs" id="miTabs"><button type="button" data-section="Home">Overview</button><button type="button" data-section="Playback">Playback</button><button type="button" data-section="Library">Rotation</button><button type="button" data-section="Dates">Calendar</button></div>
+<div class="miTabs" id="miTabs"><button type="button" data-section="Home">Overview</button><button type="button" data-section="Playback">Playback</button><button type="button" data-section="Library">Rotation</button><button type="button" data-section="Dates">Calendar</button><button type="button" data-section="Issues">Potential issues <span id="miIssueCount"></span></button></div>
 <section id="miHome">
 <div class="miCard">
-<div class="miRow"><h2 class="miGrow">Server folder</h2><button id="miScan" type="button" class="miPrimary">Save &amp; scan</button></div>
+<div class="miRow"><h2 class="miGrow">Server folder</h2><button id="miRescan" type="button">Rescan files</button><button id="miScan" type="button" class="miPrimary">Save &amp; scan</button></div>
 <label>Path inside Jellyfin<input id="miFolder" required></label>
-<p style="margin-top:.75em">Use a dedicated folder with extracted MP4s. Disable Local Intros and turn on Cinema Mode in Moonfin.</p>
+<p style="margin-top:.75em">Save &amp; scan applies edits. Rescan files reads every MP4 in the saved folder again. Matching filenames keep their rules. No media is deleted.</p><div id="miChanges"></div><p>Disable Local Intros and turn on Cinema Mode in Moonfin.</p>
 </div>
 <div class="miCard">
 <div class="miRow"><h2 class="miGrow">Rotation preview</h2><label>Check a date <input id="miDay" type="date"></label><button type="button" id="miToday">Today</button></div>
@@ -85,11 +91,17 @@
 <p>Server requests since restart, across all viewers. A pick does not confirm playback. If a device never asks for an intro, it won't appear here.</p>
 <div id="miStatsList" class="miTags" role="status"></div></div></section>
 <section id="miLibrary" class="miCard" hidden>
-<h2>Rotation</h2>
+<div class="miRow"><h2 class="miGrow">Rotation</h2><span id="miReport" class="miLabel" role="status"></span></div>
+<p>Direct Play estimates use this browser’s codec support. Preview tests the original MP4 here. Jellyfin may still transcode for bitrate limits or another device.</p>
 <p>On makes a clip available. Everyday includes it outside special rules. Edit a clip to change its weight or library matches.</p>
 <div class="miRow"><div class="miGrow"><input id="miFind" type="search" placeholder="Search names, numbers or matches" aria-label="Search clips"></div>
-<div class="miGrow"><select id="miFilter" aria-label="Show clips"><option value="all">All clips</option><option value="daily">Everyday</option><option value="special">Special only</option><option value="off">Disabled</option></select></div></div>
+<div class="miGrow"><select id="miFilter" aria-label="Show clips"><option value="all">All clips</option><option value="check">Needs a check</option><option value="daily">Everyday</option><option value="special">Special only</option><option value="off">Disabled</option></select></div></div>
 <p id="miResults" style="margin:1em 0"></p><div id="miClips"></div></section>
+<section id="miIssues" class="miCard" hidden>
+<div class="miRow"><h2 class="miGrow">Potential issues</h2><button type="button" id="miCheckAgain">Rescan files</button></div>
+<p id="miIssueSummary" role="status"></p>
+<p>Moonfin 3.1.1 checks for five elapsed seconds. Allow at least 5.5 s at normal speed. A browser preview tests this device only.</p>
+<div id="miIssueList"></div></section>
 <section id="miDates" class="miCard" hidden>
 <div class="miRow"><h2 class="miGrow">Calendar</h2><button type="button" id="miAdd">+ Add event</button></div>
 <p>Both dates are included. Annual events repeat each year. Review one-off dates and sporting fixtures each season.</p>
@@ -160,6 +172,7 @@
  }
  function tab(name){
   if(name!=='Library')stopPreview();
+  if((name==='Library'||name==='Issues')&&cfg&&!blocked&&!inspected)readDetails();
   if(name==='Dates'&&cfg)calendar();
   for(const b of find('Tabs').children){
    const active=b.dataset.section===name;
@@ -235,13 +248,157 @@
   return line;
  }
 
+ const tracks=new Map(),tested=new Map(),probe=document.createElement('video');
+ let pending=null,inspected=false;
+ function support(d){
+  // Only predict profiles we can describe accurately. Unknown codecs still get a real test.
+  if(!d || d.Stale || d.Video!=='h264' || d.PixelFormat!=='yuv420p' ||
+      d.Audio!=='aac' || d.AudioProfile!=='LC' || ![1,2].includes(d.Channels))return '';
+  const profile={High:'6400',Main:'4d00',Baseline:'4200','Constrained Baseline':'42e0'}[d.Profile];
+  if(!profile||!Number.isInteger(d.Level)||d.Level<=0||d.Level>62)return '';
+  const video='avc1.'+profile+d.Level.toString(16).padStart(2,'0');
+  return probe.canPlayType('video/mp4; codecs="'+video+', mp4a.40.2"');
+ }
+ function inspect(c){
+  const d=tracks.get(norm(c.ItemId)),trial=tested.get(norm(c.ItemId));
+  const missing=inventory.Missing?.includes(c.File);
+  // Jellyfin sometimes reports one tick below the exact MP4 duration.
+  const seconds=!missing&&!d?.Stale&&d?.Ticks>0?Math.round(d.Ticks/1000)/10000:null;
+  const likely=support(d)==='probably';
+  const reasons=[];
+  let priority=2;
+  if(missing){reasons.push('Missing file. Restore the MP4 or rescan to remove this entry.');priority=0}
+  else if(!d){reasons.push('Details unavailable. Check permissions and rescan files.');priority=0}
+  else if(d.Stale){reasons.push('File changed. Rescan files to refresh the stored properties.');priority=0}
+  else{
+   if(!seconds){reasons.push('Duration unknown. Check the original file and rescan.');priority=0}
+   else if(seconds<5){reasons.push('Under 5 s. Moonfin 3.1.1 can ignore the end of the intro and stall. Replace it with a 5.5 s or longer clip.');priority=0}
+   else if(seconds<5.5){reasons.push('Small timing margin. Meets 5 s at normal speed. Aim for at least 5.5 s.');priority=1}
+   if(!d.Video){reasons.push('No video stream detected. Check the MP4 and rescan.');priority=0}
+   if(trial==='failed'){reasons.push('Preview failed. Check the connection and try the original file in this browser.');priority=0}
+   else if(!likely&&trial!=='ok'&&d.Video){
+    const why=d.Video!=='h264'?'Video is '+d.Video.toUpperCase()+'.':
+      d.PixelFormat!=='yuv420p'?'Expected 8-bit 4:2:0 video.':
+      !d.Audio?'No audio stream detected.':
+      d.Audio!=='aac'||d.AudioProfile!=='LC'||![1,2].includes(d.Channels)?'Audio is outside the AAC-LC mono or stereo profile.':'Browser support is uncertain.';
+    reasons.push(why+' Preview the original MP4 to check playback here.');
+   }
+  }
+  const note=reasons[0]?.split('. ')[0]||'';
+  const message=trial==='ok'?'Original played here':trial==='failed'?'Preview failed':
+    likely&&!missing&&!d?.Stale?'Direct Play likely':'Check in browser';
+  return {d,seconds,note,message,priority,reasons,attention:reasons.length>0};
+ }
+ function describe(c,box){
+  const {d,seconds,note,message,attention}=inspect(c);
+  box.replaceChildren();
+  const bytes=d?.Bytes||inventory.Sizes?.[c.File];
+  const details=['MP4'];
+  if(d&&!d.Stale){
+   if(seconds>0)details.push(Number(seconds.toFixed(4))+' s');
+   if(d.Width&&d.Height)details.push(d.Width+' × '+d.Height);
+   if(d.Fps)details.push(Number(d.Fps.toFixed(3))+' fps');
+   if(d.Video)details.push(d.Video==='h264'?'H.264':d.Video.toUpperCase());
+   if(d.Audio)details.push(d.Audio.toUpperCase()+(d.Channels===2?' stereo':''));
+  }
+  const extra=box.parentElement.querySelector('.miExtra');
+  extra.textContent=d&&!d.Stale?[d.Profile,d.Level&&d.Video==='h264'?'Level '+(d.Level/10).toFixed(1):'',d.PixelFormat,d.AudioProfile,d.SampleRate?d.SampleRate/1000+' kHz':'',d.Ticks?(d.Bytes*80/d.Ticks).toFixed(2)+' Mbps average':''].filter(Boolean).join(' · '):'';
+  if(bytes)details.push((bytes/1e6).toFixed(2)+' MB');
+  box.append(node('small','miSpecs',details.join(' · ')));
+  if(!inventory.Missing?.includes(c.File))box.append(node('span',attention?'miLabel':'miGood',message));
+  if(note)box.append(node('span','miError',note));
+ }
+ function showIssues(){
+  const list=find('IssueList'),summary=find('IssueSummary'),count=find('IssueCount');
+  list.replaceChildren();
+  if(!inspected){
+   count.textContent='';summary.textContent='Reading Jellyfin media details…';return;
+  }
+  const issues=cfg.Clips.map(c=>({c,...inspect(c)})).filter(r=>r.attention).sort((a,b)=>a.priority-b.priority);
+  count.textContent=String(issues.length);count.className=issues.length?'miAttention':'';
+  summary.textContent=!cfg.Clips.length?'No clips scanned yet. Choose a folder on Overview.':
+   issues.length?issues.length+' of '+cfg.Clips.length+' files to review. No rotation settings have been changed.':
+   'No issues detected across '+cfg.Clips.length+' files in this browser.';
+  for(const {c,seconds,priority,reasons} of issues){
+   const section=node('div','miLine'),row=node('div','miRow');
+   const name=node('div','miTitle miGrow',c.File);
+   row.append(name,node('span',priority===0?'miError':'miLabel',seconds?seconds+' s':'Unknown duration'));
+   if(!c.Enabled)row.append(node('small','','Disabled'));
+   row.append(button('View clip',()=>{
+    find('Filter').value='all';find('Find').value=c.File;
+    tab('Library');library();find('Find').scrollIntoView({block:'center'});
+   }));
+   section.append(row);
+   for(const reason of reasons)section.append(node('p','miReason',reason));
+   list.append(section);
+  }
+ }
+ function updateReport(){
+  showIssues();
+  const rows=cfg.Clips.map(inspect);
+  const issues=rows.filter(r=>r.attention).length;
+  const short=rows.filter(r=>!r.d?.Stale&&r.seconds>0&&r.seconds<5.5).length;
+  find('Report').textContent=rows.length?(rows.length-issues)+' of '+rows.length+' likely or tested · '+issues+' to check'+(short?' · '+short+' short':''):'Scan files on Overview to check compatibility.';
+ }
+ async function readDetails(){
+  if(pending)return pending;
+  const snapshot=cfg;
+  find('Report').textContent='Reading Jellyfin media details…';
+  pending=api('Details','GET').then(rows=>{
+   if(cfg!==snapshot)return;
+   if(!Array.isArray(rows))throw Error('Invalid media details');
+   tracks.clear();inspected=true;
+   for(const d of rows)tracks.set(norm(d.ItemId),d);
+   for(const c of cfg.Clips){
+    const box=find('Specs'+norm(c.ItemId));
+    if(box)describe(c,box);
+   }
+   if(find('Filter').value==='check')library();else updateReport();
+  }).catch(()=>{find('IssueSummary').textContent=find('Report').textContent='Cannot read media details. Check the server log.'}).finally(()=>{pending=null});
+  return pending;
+ }
+ function scanSummary(result){
+  const names=find('Changes');names.replaceChildren();
+  const groups=[['Added',result.Added],['Removed from rotation',result.Removed],['Check files',result.Problems]];
+  for(const [label,files] of groups){
+   if(!files?.length)continue;
+   const group=node('details');
+   group.append(node('summary','',label+' ('+files.length+')'));
+   for(const file of files)group.append(node('div','miSpecs',file));
+   names.append(group);
+  }
+  if(result.Problems?.length)tab('Home');
+  const msg=result.Count+' scanned · '+result.Refreshed+' inspected · '+(result.Added||[]).length+' added · '+(result.Removed||[]).length+' removed';
+  names.prepend(node('p','miLabel',msg));
+  status(result.Problems?.length?result.Problems.length+' files need review. See Overview.':msg,!!result.Problems?.length);
+ }
+ async function rescan(){
+  if(busy||blocked||!cfg)return;
+  if(dirty||find('Folder').value.trim()!==savedFolder)
+   return status('Save or discard your edits before rescanning the saved folder.',true);
+  lock(true);stopPreview();status('Checking filenames and media properties…');
+  try{
+   const info=await api('Inventory','GET');
+   if(info.State!=='Ready'||!info.Files){
+    inventory=info;health();
+    return status('No readable MP4s found. Your saved rotation is unchanged.',true);
+   }
+   if(info.Missing?.length&&!confirm(info.Missing.length+' missing file(s) will leave the rotation. Renamed files receive new defaults. Continue?'))return status('Rescan cancelled');
+   const result=await api('Rescan','POST');
+   await load();
+   scanSummary(result);
+  }catch{status('Rescan failed. Check the folder and Jellyfin log.',true)}
+  finally{lock(false)}
+ }
+ find('Rescan').onclick=find('CheckAgain').onclick=rescan;
+
  function stopPreview(){
   abort?.abort();abort=null;
   find("Clips").querySelectorAll(".miPreview").forEach(el=>el.replaceChildren());
   if(playing){playing.pause();URL.revokeObjectURL(playing.src);playing.remove();playing=null}
  }
  page.addEventListener('pagehide',stopPreview);
- async function preview(c,host){
+ async function preview(c,host,box){
   stopPreview();
   const request=new AbortController();abort=request;
   const note=node('p','','Loading '+c.File+'…');host.replaceChildren(note);
@@ -252,28 +409,48 @@
    const blob=await response.blob();if(request.signal.aborted)return;
    const player=node('video');playing=player;player.controls=true;player.playsInline=true;
    player.style.cssText='width:100%;max-width:36em;border-radius:10px;background:black';
+   let skipped=false;
+   player.onseeking=()=>{skipped=true};
+   function mark(value){
+    if(request.signal.aborted)return;
+    tested.set(norm(c.ItemId),value);describe(c,box);updateReport();
+   }
+   player.onended=()=>{
+    if(!skipped && player.videoWidth>0 && player.played.length && player.played.start(0)<.15 && player.played.end(0)>=player.duration-.15){
+     mark('ok');note.textContent='Original MP4 played to the end in this browser.';
+    }else note.textContent='Replay without seeking to test the entire clip.';
+   };
    player.src=URL.createObjectURL(blob);
-   player.onerror=()=>{note.textContent='Browser could not decode this clip.'};
+   player.onerror=()=>{mark('failed');note.textContent='Browser could not decode this clip.'};
    note.textContent='Browser preview · Original MP4 · Does not affect rotation';
    host.append(player,button('Close preview',()=>{stopPreview();host.replaceChildren()}));
    player.play().catch(()=>{});
-  }catch(e){if(!request.signal.aborted)note.textContent='Preview failed. '+e.message}
+  }catch(e){
+   if(!request.signal.aborted){
+    note.textContent='Preview failed. '+e.message;
+    tested.set(norm(c.ItemId),'failed');describe(c,box);updateReport();
+   }
+  }
  }
  function library(){
   stopPreview();
+  updateReport();
   const f=find('Filter').value,q=find('Find').value.toLowerCase(),list=find('Clips');
   list.replaceChildren();
   for(const c of cfg.Clips){
    if(!(title(c)+' '+c.File+' '+c.Match).toLowerCase().includes(q))continue;
+   if(f==='check'&&!inspect(c).attention)continue;
    if(f==='daily'&&!(c.Enabled&&c.Everyday)||f==='off'&&c.Enabled||f==='special'&&(!c.Enabled||c.Everyday))continue;
    const row=node('div','miRow'),name=node('div','miTitle miGrow',title(c));
    row.append(name,input(c,'Enabled','On','checkbox'),input(c,'Everyday','Everyday','checkbox'));
    const detail=node('div','miDetail'),fields=node('div','miRow');
    fields.append(input(c,'Weight','Weight · 1–100','number'),input(c,'Match','Tags, genres or studios'));
    detail.append(fields,node('p','',c.File+' · '+(counts[c.File]||0)+' picks since restart. Separate exact matches with commas.'));
-   const host=node('div','miPreview');
-   row.append(button('Preview',()=>preview(c,host)));
-   expandable(list,row,detail).append(host);
+   detail.append(node('p','miExtra'));
+   const host=node('div','miPreview'),box=node('div','miCheck');
+   box.id='miSpecs'+norm(c.ItemId);
+   row.append(button('Preview',()=>preview(c,host,box)));
+   const line=expandable(list,row,detail);line.insertBefore(box,detail);line.append(host);describe(c,box);
   }
   find('Results').textContent=cfg.Clips.length?list.children.length+' of '+cfg.Clips.length+' clips':'Choose Save & scan on Overview to get started.';
  }
@@ -328,6 +505,8 @@
    status('Settings paused',true);
    return;
   }
+  if(pending)await pending;
+  tracks.clear();tested.clear();inspected=false;find('Changes').replaceChildren();
   cfg=await ApiClient.getPluginConfiguration(guid);
   inventory=await api('Inventory','GET').catch(()=>({}));
   playback(await api('Libraries','GET').catch(()=>null));
@@ -335,7 +514,9 @@
   for(const key of flags)find(key).checked=cfg[key];
   for(const key of ['Folder','Zone','History','Cooldown','SwitchSeconds'])find(key).value=cfg[key];
   find('Find').value='';find('Filter').value='all';
-  today();library();calendar();summary();dirty=false;status('Settings loaded');
+  today();library();calendar();summary();dirty=false;
+  await readDetails();
+  status('Settings loaded');
  }
  function valid(s){
   const d=s.length===5?'2000-'+s:s;
@@ -357,9 +538,10 @@
    for(const key of flags)next[key]=find(key).checked;
    for(const key of ['Folder','Zone'])next[key]=find(key).value.trim();
    for(const key of ['History','Cooldown','SwitchSeconds'])next[key]=Number(find(key).value);
-   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/v2/Apply'),data:JSON.stringify(next),contentType:'application/json'});
+   let result;
+   if(scan)result=await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/v2/Apply'),data:JSON.stringify(next),contentType:'application/json'});
    else await ApiClient.updatePluginConfiguration(guid,next);
-   await load();status(scan?'Scanned '+cfg.Clips.length+' clips':'Changes saved');
+   await load();if(scan)scanSummary(result);else status('Changes saved');
   }catch{status('Could not save. Check the folder, MP4s and server permissions.',true)}
   finally{lock(false)}
  }

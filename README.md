@@ -29,6 +29,15 @@ On Unraid, extract your media ZIP in the host share and map the share into the J
 
 Leave the repository enabled for updates. Check the plugin dashboard and restart when requested by Jellyfin. To roll back, disable Imnita Intros, re-enable the previous provider and restart. A manual install is also possible by extracting the release ZIP into its own folder under the Jellyfin plugins directory.
 
+## Rescanning and browser playback in 1.5
+
+* **Overview → Save & scan** saves changes and reads new or changed files. **Rescan files** rereads the saved folder and asks Jellyfin to refresh media properties for every eligible MP4, one at a time. Finish copying the entire set first. Save or discard pending edits before rescanning.
+* Files with the same name keep their rotation settings. Renames count as removals and additions. Check the summary and review any new defaults. Missing entries leave the rotation. An empty or unreadable folder does not replace the saved list. Nothing is deleted from disk. A newly added file with a failed probe is disabled for review.
+* Open **Rotation** for duration, resolution, frame rate, codecs and size. **Edit** shows profile, level, pixel format, sample rate and average bitrate when available. Use **Needs a check** for stale files, short clips and uncertain formats.
+* **Potential issues** lists filenames, durations, reasons and a link to the matching clip. A warning for less than five seconds takes priority over a small margin between five and 5.5 seconds. You can rescan directly from this tab. The list includes disabled clips and does not change their settings.
+* **Direct Play likely** means this browser reports probable support for the indicated H.264 and AAC combination. **Preview** fetches the original MP4 and uses the browser's video player. **Original played here** requires reaching the end without seeking. Results apply to this browser and clear when the settings reload. Neither check can guarantee streaming performance, server policy, audio output or a particular client's queue transition.
+* Moonfin 3.1.1 can [ignore completion before five seconds](https://github.com/Moonfin-Client/Moonfin-Core/blob/3.1.1/packages/playback_core/lib/src/playback_manager.dart#L1663-L1667). For normal speed, allow at least 5.5 seconds. The warning is advisory and never changes the rotation.
+
 ## Playback controls in 1.4
 
 Open **Playback → Use recommended settings**, review the changes and save. This preset enables movies and TV rules, assigns a library named Anime, skips saved progress, and sets the rapid switching and series timers to 20 seconds and 90 minutes. It leaves the global switch, metadata terms, other library overrides and calendar alone. Timers are optional. Upgrading keeps the existing series duration and starts with rapid switching off.
@@ -54,6 +63,7 @@ Use the .NET 10 SDK and Python 3. Run from the repository root.
 
 ```sh
 dotnet run --project tests -c Release
+node tests/browser-check.mjs
 dotnet build src -c Release
 python3 package.py
 ```
