@@ -1,21 +1,29 @@
-# Moonfin Intros
+# Imnita Intros
 
 An independent Jellyfin **12.4** server plugin for local MP4 cinema prerolls. It works through Jellyfin's intro provider interface, including clients with Moonfin Cinema Mode. No separate client plugin, external service or media upload is required. This is a community project, unaffiliated with Jellyfin and Moonfin.
 
+## Upgrading from Moonfin Intros 1.0
+
+Imnita Intros keeps the original plugin ID, configuration filename and repository URL. Update in place and restart Jellyfin. No need to uninstall, rename the folder or add a second repository.
+
+The Overview tab checks for unextracted ZIPs, missing files and new MP4s. Preview a calendar date without changing your server clock or consuming a pick. Use Rotation to search films by filename and edit individual clips. Use Calendar to preview an event or change dates and clip numbers.
+
+On Unraid, extract your media ZIP in the host share and map the share into the Jellyfin container. For example, map `/mnt/user/prerolls` to `/prerolls`. Keep these paths distinct. The plugin only reads MP4s and does not extract archives.
+
 ## Install and update
 
-1. In Jellyfin Dashboard → Plugins → Repositories, add **Moonfin Intros** with this manifest URL.
+1. In Jellyfin Dashboard → Plugins → Repositories, add **Imnita Intros** with this manifest URL.
 
    ```text
    https://raw.githubusercontent.com/Shedlow/Moonfin-Intros/main/manifest.json
    ```
 
-2. Open Catalog, install **Moonfin Intros** and disable other preroll providers such as Local Intros. Restart Jellyfin. Keep the old plugin configuration for rollback.
+2. Open Catalog, install **Imnita Intros** and disable other preroll providers such as Local Intros. Restart Jellyfin. Keep the old plugin configuration for rollback.
 3. Place individual MP4 files in a dedicated folder readable by Jellyfin. The default path inside the server or container is `/prerolls`. A read-only mount works. No videos are included. Keep reels, test files and ZIPs outside this folder.
-4. In My Plugins → Moonfin Intros set the server folder and click **Save & scan**. Check the count, select your everyday clips and save. Rescan after adding or replacing files. The scanner uses top-level MP4s, skips symlinks, dot files and Weave review reels, reuses Jellyfin items by path and registers missing videos. It never deletes files or existing library items.
+4. In My Plugins → Imnita Intros set the server folder and click **Save & scan**. Check the count, select your everyday clips and save. Rescan after adding or replacing files. The scanner uses top-level MP4s, skips symlinks, dot files and Weave review reels, reuses Jellyfin items by path and registers missing videos. It never deletes files or existing library items.
 5. In the client enable Cinema Mode and, if available, the episode option. Start a film from the beginning. Test a fresh episode and autoplay separately. Clients control whether they request intros.
 
-Leave the repository enabled for updates. Check the plugin dashboard and restart when requested by Jellyfin. To roll back, disable Moonfin Intros, re-enable the previous provider and restart. A manual install is also possible by extracting the release ZIP into its own folder under the Jellyfin plugins directory.
+Leave the repository enabled for updates. Check the plugin dashboard and restart when requested by Jellyfin. To roll back, disable Imnita Intros, re-enable the previous provider and restart. A manual install is also possible by extracting the release ZIP into its own folder under the Jellyfin plugins directory.
 
 ## Selection
 

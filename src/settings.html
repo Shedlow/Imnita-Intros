@@ -1,116 +1,262 @@
 <!doctype html>
-<html><head><title>Moonfin Intros</title></head>
-<body><div id="moonfinIntroPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-input">
+<html><head><meta charset="utf-8"><title>Imnita Intros</title></head><body>
+<div id="moonfinIntroPage" data-role="page" class="page type-interior pluginConfigurationPage">
 <div data-role="content"><div class="content-primary">
 <style>
-#moonfinIntroPage .mi{max-width:960px;margin:auto;padding:1em}
-#moonfinIntroPage .miBox{border:1px solid #8796bb40;border-radius:14px;padding:1em;margin-bottom:1em;background:#8489dd08}
-#moonfinIntroPage .miBar{display:flex;flex-wrap:wrap;gap:1em;align-items:center}
-#moonfinIntroPage .mi input:not([type=checkbox]){padding:.65em;border:1px solid #aaa6;border-radius:6px;color:inherit;background:#8881;box-sizing:border-box;width:100%;min-width:5em}
-#moonfinIntroPage .mi input[type=checkbox]{accent-color:#bca6ff;width:17px;height:17px;vertical-align:middle}
-#moonfinIntroPage .mi button{cursor:pointer;border:0;border-radius:8px;padding:.7em 1em;color:inherit;background:#8489dd30;font-weight:600}
-#moonfinIntroPage .mi button.miPrimary{background:#cfbaff;color:#19152c}
-#moonfinIntroPage .mi button:disabled{opacity:.55}
-#moonfinIntroPage .mi table{width:100%;text-align:left;font-size:.93em}
-#moonfinIntroPage .mi td,#moonfinIntroPage .mi th{padding:.5em .3em;border-bottom:1px solid #9993}
-#moonfinIntroPage .mi p{line-height:1.5;opacity:.84}
-#moonfinIntroPage .mi th{white-space:nowrap}
-#moonfinIntroPage .mi .miActions{position:sticky;bottom:0;background:#201e32;color:white;z-index:2;padding:1em;border-radius:12px}
-#moonfinIntroPage .mi h2{margin-top:.25em}
+#moonfinIntroPage .mi{max-width:940px;margin:auto;padding:1em 1em 3em;--line:#9497bc38;--accent:#cfb8ff;--muted:#b5b5c6;color:#f3efff;color-scheme:dark}
+.mi .miCard,.mi .miHero{background:#191920;border:1px solid var(--line);padding:1.25em;border-radius:16px;margin:0 0 1em}
+.mi .miHero{background:linear-gradient(115deg,#2d2345,#191921 65%,#331e30)}
+.mi h1,.mi h2,.mi p{margin:0 0 .6em;line-height:1.4}
+.mi h1{font-weight:600;font-size:1.8em;letter-spacing:-.035em}
+.mi h2{font-size:1.15em;font-weight:550}
+.mi p,.mi small,.mi label{color:var(--muted);font-size:.93em}
+.mi .miRow,.mi .miTabs,.mi .miActions{display:flex;gap:.75em;flex-wrap:wrap;align-items:center}
+.mi .miGrow{flex:1 1 12em;min-width:0}
+.mi input:not([type=checkbox]),.mi select{font:inherit;line-height:1.4;padding:.62em .75em;border:1px solid #9794b34d;border-radius:8px;background:#101017;color:#fff;width:100%;min-width:0;box-sizing:border-box}
+.mi input[type=checkbox]{width:18px;height:18px;accent-color:#c8adff;vertical-align:middle;margin:.3em .5em .3em 0}
+.mi button{font:inherit;cursor:pointer;border-radius:9px;color:#eeeaf7;background:#32313f;padding:.65em 1em;border:1px solid var(--line)}
+.mi button.miPrimary,.mi .miTabs button[aria-pressed=true]{color:#21162f;background:var(--accent);font-weight:600}
+.mi button:hover{filter:brightness(1.17)}
+.mi button:disabled{opacity:.55;cursor:default}
+.mi .miTabs{margin:1em 0;gap:.4em}
+.mi .miTabs button{background:#20202b;border-radius:30px;padding:.52em 1em}
+.mi .miStats{display:flex;gap:1em;margin:1em 0 0}
+.mi .miStats span{flex:1;border-left:2px solid #ba97ff80;padding-left:.8em;font-size:.86em;color:#ccc5db}
+.mi .miStats b{display:block;font-size:1.7em;color:#fff;font-weight:550}
+.mi .miActions{position:sticky;bottom:0;background:#22212e;padding:1em;border:1px solid var(--line);border-radius:12px;z-index:3;box-shadow:0 -10px 28px #0003}
+.mi .miLine{border-top:1px solid var(--line);padding:.88em 0}
+.mi .miLabel{color:var(--accent);font-variant-numeric:tabular-nums;font-size:.88em}
+.mi .miTitle{font-weight:550;overflow-wrap:anywhere}
+.mi .miTags{display:flex;gap:.4em;flex-wrap:wrap;margin-top:.7em}
+.mi .miTags span{background:#302941;color:#e0d1ff;border-radius:8px;padding:.46em .65em;font-size:.9em;overflow-wrap:anywhere}
+.mi .miError{color:#ffbc94}
+.mi .miGood{color:#8bdfc1}
+.mi .miDetail{padding:.9em 0 0}
+.mi .miDetail p{margin-top:.7em}
+.mi .miDetail input:not([type=checkbox]),.mi .miCard label input:not([type=checkbox]){display:block;margin-top:.36em}
+.mi [hidden]{display:none!important}
+@media(max-width:620px){#moonfinIntroPage .mi{padding:.45em}.mi .miCard,.mi .miHero{padding:1em}.mi .miTabs{font-size:.86em}.mi .miStats{gap:.45em}.mi .miActions{padding:.65em}.mi .miLine .miTitle{flex-basis:100%}}
 </style>
 <form class="mi">
-<h1>Moonfin Intros</h1>
-<div class="miBox">
-<h2>Local collection</h2>
-<p>Disable other intro providers first. Enable Cinema Mode on your clients. Scan a dedicated server folder of individual MP4s after adding files.</p>
-<div class="miBar"><label style="flex:1">Server folder<input id="miFolder" required></label><label>Time zone<input id="miZone" required></label></div>
-<p class="miBar"><label><input type="checkbox" id="miEnabled"> Enabled</label><label><input type="checkbox" id="miMovies"> Movies</label><label><input type="checkbox" id="miEpisodes"> Episodes</label></p>
-<div class="miBar"><label>Recent picks to avoid (0–20)<input id="miHistory" type="number" min="0" max="20" required></label>
-<label>Same series cooldown (minutes)<input id="miCooldown" type="number" min="0" max="1440" required></label></div>
-<p>History is per user. Set cooldown to 0 to allow every request. Each request for the same series restarts this timer.</p>
+<div class="miHero">
+<h1>Imnita Intros</h1>
+<p id="miHealth" role="status">Checking the server folder…</p>
+<div class="miStats"><span><b id="miTotal">–</b>Scanned</span><span><b id="miDaily">–</b>Everyday</span><span><b id="miScheduled">–</b>Events on</span></div>
 </div>
-<div class="miBox"><h2 id="miTotal">Rotation</h2>
-<p>Seasonal clips take priority, then optional library matches, then everyday clips. Higher weight increases the chance of a pick. Recent picks are avoided where possible.</p>
-<label><input id="miMatching" type="checkbox"> Match Jellyfin tags, genres and studios</label>
-<p>Use comma-separated exact names. Picks count intro selections since restart, not completed views.</p>
-<input type="search" id="miFind" placeholder="Filter files" aria-label="Filter files">
-<div style="overflow:auto"><table><thead><tr><th>On</th><th>File</th><th>Everyday</th><th>Weight</th><th>Matches</th><th>Picks</th></tr></thead><tbody id="miClips"></tbody></table></div>
+<div class="miTabs" id="miTabs"><button type="button" data-section="Home">Overview</button><button type="button" data-section="Library">Rotation</button><button type="button" data-section="Dates">Calendar</button></div>
+<section id="miHome">
+<div class="miCard">
+<div class="miRow"><h2 class="miGrow">Server folder</h2><button id="miScan" type="button" class="miPrimary">Save &amp; scan</button></div>
+<label>Path inside Jellyfin<input id="miFolder" required></label>
+<p style="margin-top:.75em">Use a dedicated folder with extracted MP4s. Disable Local Intros and turn on Cinema Mode in Moonfin.</p>
 </div>
-<div class="miBox"><h2>Calendar</h2>
-<p>Use MM-DD for annual dates or YYYY-MM-DD for one year. Both endpoints are included. Enter file numbers like 07,08,09,14. Review dated events each year.</p>
-<div style="overflow:auto"><table><thead><tr><th>On</th><th>Occasion</th><th>Start</th><th>End</th><th>Numbers</th><th></th></tr></thead><tbody id="miEvents"></tbody></table></div>
-<button type="button" id="miAdd">+ Add occasion</button></div>
-<div class="miBar miActions"><button class="miPrimary" type="submit">Save</button><button type="button" id="miScan">Save &amp; scan</button><span role="status" id="miStatus"></span></div>
+<div class="miCard">
+<div class="miRow"><h2 class="miGrow">Rotation preview</h2><label>Check a date <input id="miDay" type="date"></label><button type="button" id="miToday">Today</button></div>
+<div id="miPool" class="miLabel"></div><div id="miChoices" class="miTags"></div>
+<p style="margin-top:.75em">Calendar takes priority, then optional library matches, then everyday. This preview ignores media metadata and viewer history.</p>
+</div>
+<div class="miCard">
+<h2>Playback</h2>
+<div class="miRow"><label><input type="checkbox" id="miEnabled">Enabled</label><label><input type="checkbox" id="miMovies">Movies</label><label><input type="checkbox" id="miEpisodes">Episodes</label></div>
+<div class="miRow" style="margin:1em 0"><label class="miGrow">Time zone<input id="miZone" required></label><label class="miGrow">Recent picks to avoid<input id="miHistory" type="number" min="0" max="20" required></label><label class="miGrow">Series cooldown (min)<input id="miCooldown" type="number" min="0" max="1440" required></label></div>
+<p>History is per viewer. Zero minutes allows every episode request. Otherwise each same-series request restarts the timer.</p>
+<label><input id="miMatching" type="checkbox">Match Jellyfin tags, genres and studios</label>
+</div>
+</section>
+<section id="miLibrary" class="miCard" hidden>
+<h2>Rotation</h2>
+<p>On makes a clip available. Everyday includes it outside special rules. Edit a clip to change its weight or library matches.</p>
+<div class="miRow"><div class="miGrow"><input id="miFind" type="search" placeholder="Search names, numbers or matches" aria-label="Search clips"></div>
+<div class="miGrow"><select id="miFilter" aria-label="Show clips"><option value="all">All clips</option><option value="daily">Everyday</option><option value="special">Special only</option><option value="off">Disabled</option></select></div></div>
+<p id="miResults" style="margin:1em 0"></p><div id="miClips"></div></section>
+<section id="miDates" class="miCard" hidden>
+<div class="miRow"><h2 class="miGrow">Calendar</h2><button type="button" id="miAdd">+ Add event</button></div>
+<p>Both dates are included. Annual events repeat each year. Review one-off dates and sporting fixtures each season.</p>
+<div id="miEvents"></div></section>
+<div class="miActions"><span class="miGrow" id="miStatus" role="status"></span><button type="button" id="miReset">Discard edits</button><button type="submit" class="miPrimary" id="miSave">Save changes</button></div>
 </form>
 <script>
 (function(){
  const page=document.getElementById('moonfinIntroPage'),find=id=>page.querySelector('#mi'+id);
  const guid='60ea8eac-69a5-4263-a34e-8108e9c34028',form=page.querySelector('form');
- let cfg,counts={},busy=false;
- const status=s=>find('Status').textContent=s;
- const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('MoonfinIntros/'+name),dataType:'json'});
- function row(body,obj,fields){
-  const tr=find(body).insertRow();
-  for(const key of fields){
-   const cell=tr.insertCell();
-   if(key==='File'){cell.textContent=obj.File;tr.dataset.name=obj.File.toLowerCase();continue}
-   const el=document.createElement('input');el.setAttribute('aria-label',key+' '+(obj.File||obj.Name||'event'));
-   if(typeof obj[key]==='boolean'){el.type='checkbox';el.checked=obj[key];el.onchange=()=>obj[key]=el.checked}
-   else{
-    el.value=obj[key]||'';
-    if(key==='Weight'){el.type='number';el.min=1;el.max=100;el.required=true}
-    else el.style.minWidth=key==='Match'?'13em':'8em';
-    el.oninput=()=>obj[key]=key==='Weight'?Number(el.value):el.value.trim();
-   }
-   cell.appendChild(el);
-  }
-  return tr.insertCell();
- }
- function events(){
-  find('Events').replaceChildren();
-  for(const e of cfg.Events){
-   const btn=document.createElement('button');btn.type='button';btn.textContent='Remove';
-   btn.onclick=()=>{cfg.Events=cfg.Events.filter(o=>o!==e);events()};
-   row('Events',e,['Enabled','Name','Start','End','Numbers']).appendChild(btn);
-  }
- }
  const flags=['Enabled','Movies','Episodes','Matching'];
+ const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('MoonfinIntros/'+name),dataType:'json'});
+ let cfg,counts={},inventory={},savedFolder='',busy=false,dirty=false;
+ function node(tag,cls,value){
+  const el=document.createElement(tag);el.className=cls||'';if(value!=null)el.textContent=value;return el;
+ }
+ function button(name,fn){
+  const el=node('button','',name);el.type='button';el.onclick=fn;return el;
+ }
+ function status(text,error=false){
+  find('Status').textContent=text;find('Status').className='miGrow '+(error?'miError':'miGood');
+ }
+ function tab(name){
+  if(name==='Dates'&&cfg)calendar();
+  for(const b of find('Tabs').children){
+   const active=b.dataset.section===name;
+   b.setAttribute('aria-pressed',String(active));find(b.dataset.section).hidden=!active;
+  }
+ }
+ for(const b of find('Tabs').children)b.onclick=()=>tab(b.dataset.section);
+ tab('Home');
+ function lock(value){
+  busy=value;
+  for(const el of form.elements)el.disabled=value;
+ }
+ function changed(){
+  dirty=true;status('Unsaved changes');summary();
+ }
+ function title(c){
+  return c.File.replace(/\.mp4$/i,'').replace(/[-_]/g,' ').replace(/\b[a-z]/g,v=>v.toUpperCase());
+ }
+ const number=c=>c.File.split('-')[0].padStart(2,'0');
+ const numbers=e=>e.Numbers.split(',').map(n=>n.trim().padStart(2,'0'));
+ function today(){
+  try{
+   find('Day').value=new Intl.DateTimeFormat('sv-SE',{timeZone:find('Zone').value.trim(),year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  }catch{status('Check the time zone.',true)}
+ }
+ function includes(e,date){
+  const d=e.Start.length===5?date.slice(5):date;
+  return e.Enabled&&date&&e.Start&&e.End&&(e.Start<=e.End?d>=e.Start&&d<=e.End:d>=e.Start||d<=e.End);
+ }
+ function health(){
+  const el=find('Health');
+  const i=inventory;
+  el.className='miError';
+  if(find('Folder').value.trim()!==savedFolder)el.textContent='Folder changed. Save & scan to check this path.';
+  else if(i.State==='Missing'||i.State==='Unreadable')el.textContent='Jellyfin cannot read this folder. Check the container mount and permissions.';
+  else if(!i.Files&&i.Archives)el.textContent='ZIP detected. Extract the MP4s into this folder on your server, then choose Save & scan.';
+  else if(i.Files===0)el.textContent='No MP4s here. Place the extracted files directly in the server folder.';
+  else if(i.Added||i.Missing?.length)el.textContent=i.Added+' new · '+i.Missing.length+' missing. Save & scan to refresh.';
+  else if(!i.State)el.textContent='Folder check unavailable. Try scanning again.';
+  else {el.className='miGood';el.textContent=i.Files+' MP4s available · '+savedFolder}
+ }
+ function summary(){
+  if(!cfg)return;
+  health();
+  const day=find('Day').value,events=cfg.Events.filter(e=>includes(e,day));
+  const selected=new Set(events.flatMap(numbers));
+  const clips=cfg.Clips.filter(c=>c.Enabled&&!(inventory.Missing||[]).includes(c.File));
+  const daily=clips.filter(c=>c.Everyday),special=clips.filter(c=>selected.has(number(c)));
+  find('Total').textContent=cfg.Clips.length;find('Daily').textContent=daily.length;
+  find('Scheduled').textContent=cfg.Events.filter(e=>e.Enabled).length;
+  const names=events.map(e=>e.Name).join(' + ');
+  const pool=special.length?special:daily;
+  find('Pool').textContent=!find('Enabled').checked?'Playback disabled':!clips.length?'Scan your MP4s to preview the rotation':(special.length?names:events.length?names+' unavailable · Everyday':'Everyday')+' · '+pool.length+' eligible';
+  find('Choices').replaceChildren(...(find('Enabled').checked?pool:[]).map(c=>node('span','',title(c))));
+ }
+ function input(obj,key,label,type='text'){
+  const wrap=node('label',type==='checkbox'?'':'miGrow'),el=node('input');
+  el.type=type;el.setAttribute('aria-label',label+' '+(obj.File||obj.Name||'event'));
+  if(type==='checkbox'){el.checked=obj[key];wrap.append(el,label)}
+  else{el.value=obj[key];wrap.append(label,el)}
+  if(type==='number'){el.min=1;el.max=100;el.required=true}
+  el.oninput=()=>{
+   obj[key]=type==='checkbox'?el.checked:type==='number'?Number(el.value):el.value.trim();
+   changed();
+  };
+  return wrap;
+ }
+ function expandable(parent,main,detail,open=false){
+  detail.hidden=!open;
+  const edit=button(open?'Close':'Edit',()=>{detail.hidden=!detail.hidden;edit.textContent=detail.hidden?'Edit':'Close'});
+  main.append(edit);
+  const line=node('div','miLine');line.append(main,detail);parent.append(line);
+  return line;
+ }
+ function library(){
+  const f=find('Filter').value,q=find('Find').value.toLowerCase(),list=find('Clips');
+  list.replaceChildren();
+  for(const c of cfg.Clips){
+   if(!(title(c)+' '+c.File+' '+c.Match).toLowerCase().includes(q))continue;
+   if(f==='daily'&&!(c.Enabled&&c.Everyday)||f==='off'&&c.Enabled||f==='special'&&(!c.Enabled||c.Everyday))continue;
+   const row=node('div','miRow'),name=node('div','miTitle miGrow',title(c));
+   row.append(name,input(c,'Enabled','On','checkbox'),input(c,'Everyday','Everyday','checkbox'));
+   const detail=node('div','miDetail'),fields=node('div','miRow');
+   fields.append(input(c,'Weight','Weight · 1–100','number'),input(c,'Match','Tags, genres or studios'));
+   detail.append(fields,node('p','',c.File+' · '+(counts[c.File]||0)+' picks since restart. Separate exact matches with commas.'));
+   expandable(list,row,detail);
+  }
+  find('Results').textContent=cfg.Clips.length?list.children.length+' of '+cfg.Clips.length+' clips':'Choose Save & scan on Overview to get started.';
+ }
+ function calendar(open){
+  const list=find('Events');list.replaceChildren();
+  const readable=raw=>{
+   if(!valid(raw))return raw;
+   const annual=raw.length===5;
+   return new Date((annual?'2000-':'')+raw+'T00:00:00Z').toLocaleDateString('en-AU',
+    {timeZone:'UTC',day:'numeric',month:'short',year:annual?undefined:'numeric'});
+  };
+  for(const e of cfg.Events){
+   const row=node('div','miRow'),name=node('div','miTitle miGrow'),detail=node('div','miDetail');
+   const fields=node('div','miRow'),chips=node('div','miTags'),when=node('span','miLabel');
+   row.append(name,when,input(e,'Enabled','On','checkbox'));
+   fields.append(input(e,'Name','Event'),input(e,'Start','Start'),input(e,'End','End'),input(e,'Numbers','Clip numbers'));
+   detail.append(fields,node('p','','Use MM-DD every year or YYYY-MM-DD once. Enter comma-separated file numbers.'),chips);
+   const redraw=()=>{
+    name.textContent=e.Name||'New event';
+    when.textContent=(e.Start.length===5?'Annual · ':'')+readable(e.Start)+(e.Start===e.End?'':' → '+readable(e.End));
+    chips.replaceChildren(...cfg.Clips.filter(c=>numbers(e).includes(number(c))).map(c=>node('span','',title(c)+(c.Enabled?'':' · Off'))));
+   };
+   fields.addEventListener('input',redraw);redraw();
+   const controls=node('div','miRow');controls.style.marginTop='1em';
+   controls.append(button('Preview date',()=>{find('Day').value=e.Start.length===5?find('Day').value.slice(0,4)+'-'+e.Start:e.Start;tab('Home');summary();find('Day').scrollIntoView({block:'center'})}),
+    button('Remove event',()=>{if(confirm('Remove '+e.Name+'?')){cfg.Events=cfg.Events.filter(o=>o!==e);calendar();changed()}}));
+   detail.append(controls);
+   const line=expandable(list,row,detail,e===open);
+   if(open===e)line.querySelector('input[type=text]').focus();
+  }
+ }
  async function load(){
   cfg=await ApiClient.getPluginConfiguration(guid);
-  counts=await api('Counts','GET');
+  [counts,inventory]=await Promise.all([api('Counts','GET').catch(()=>({})),api('Inventory','GET').catch(()=>({}))]);
+  savedFolder=cfg.Folder;
   for(const key of flags)find(key).checked=cfg[key];
   for(const key of ['Folder','Zone','History','Cooldown'])find(key).value=cfg[key];
-  find('Find').value='';find('Clips').replaceChildren();
-  find('Total').textContent='Rotation · '+cfg.Clips.length+' clips';
-  for(const c of cfg.Clips)row('Clips',c,['Enabled','File','Everyday','Weight','Match']).textContent=counts[c.File]||0;
-  events();
+  find('Find').value='';find('Filter').value='all';
+  today();library();calendar();summary();dirty=false;status('Settings loaded');
  }
  function valid(s){
   const d=s.length===5?'2000-'+s:s;
   return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
  }
  async function save(scan){
-  if(busy||!cfg||!form.reportValidity())return;
-  for(const e of cfg.Events)if(e.Enabled&&(!valid(e.Start)||!valid(e.End)||e.Start.length!==e.End.length||
-    (e.Start.length===10&&e.End<e.Start)||!/^\d+(\s*,\s*\d+)*$/.test(e.Numbers)))return status('Check dates and numbers for '+e.Name);
-  try{new Intl.DateTimeFormat('en',{timeZone:find('Zone').value.trim()})}catch{return status('Check your time zone')}
-  if(cfg.Folder!==find('Folder').value.trim()&&!scan)return status('Use Save & scan for a new folder.');
-  busy=true;status('Saving…');
+  if(busy||!cfg)return;
+  const invalid=cfg.Events.find(e=>e.Enabled&&(!e.Name||!valid(e.Start)||!valid(e.End)||e.Start.length!==e.End.length||
+    (e.Start.length===10&&e.End<e.Start)||!/^\d+(\s*,\s*\d+)*$/.test(e.Numbers)));
+  if(invalid){tab('Dates');calendar(invalid);return status('Check event name, dates and numbers.',true)}
+  const bad=cfg.Clips.find(c=>!Number.isInteger(c.Weight)||c.Weight<1||c.Weight>100);
+  if(bad)return status('Use weight 1–100 for '+bad.File,true);
+  if(!form.checkValidity()){tab('Home');form.reportValidity();return}
+  try{new Intl.DateTimeFormat('en',{timeZone:find('Zone').value.trim()})}catch{return status('Check your time zone.',true)}
+  if(savedFolder!==find('Folder').value.trim()&&!scan)return status('Use Save & scan for a new folder.',true);
+  lock(true);status(scan?'Scanning…':'Saving…');
   try{
-   for(const key of flags)cfg[key]=find(key).checked;
-   for(const key of ['Folder','Zone'])cfg[key]=find(key).value.trim();
-   for(const key of ['History','Cooldown'])cfg[key]=Number(find(key).value);
-   await ApiClient.updatePluginConfiguration(guid,cfg);
-   if(scan){status('Scanning…');await api('Scan','POST');await load()}
-   status(scan?'Scanned '+cfg.Clips.length+' clips':'Saved');
-  }catch{status('Check the folder, server permissions and Jellyfin log.')}
-  finally{busy=false}
+   const next={...cfg};
+   for(const key of flags)next[key]=find(key).checked;
+   for(const key of ['Folder','Zone'])next[key]=find(key).value.trim();
+   for(const key of ['History','Cooldown'])next[key]=Number(find(key).value);
+   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('MoonfinIntros/Apply'),data:JSON.stringify(next),contentType:'application/json'});
+   else await ApiClient.updatePluginConfiguration(guid,next);
+   await load();status(scan?'Scanned '+cfg.Clips.length+' clips':'Changes saved');
+  }catch{status('Could not save. Check the folder, MP4s and server permissions.',true)}
+  finally{lock(false)}
  }
+ async function refresh(){
+  lock(true);
+  try{await load()}catch{status('Could not load settings. Refresh Jellyfin.',true)}
+  finally{lock(false)}
+ }
+ form.noValidate=true;
  form.onsubmit=e=>{e.preventDefault();save(false)};
  find('Scan').onclick=()=>save(true);
- find('Add').onclick=()=>{cfg.Events.push({Name:'',Enabled:true,Start:'',End:'',Numbers:''});events()};
- find('Find').oninput=()=>{for(const tr of find('Clips').rows)tr.hidden=!tr.dataset.name.includes(find('Find').value.toLowerCase())};
- page.addEventListener('pageshow',()=>load().catch(()=>status('Could not load plugin settings. Check server logs.')));
+ find('Reset').onclick=()=>{if(!dirty||confirm('Discard unsaved edits?'))refresh()};
+ find('Add').onclick=()=>{const e={Name:'',Enabled:true,Start:'',End:'',Numbers:''};cfg.Events.unshift(e);calendar(e);changed()};
+ find('Find').oninput=library;find('Filter').onchange=library;
+ find('Day').onchange=summary;find('Today').onclick=()=>{today();summary()};
+ for(const key of [...flags,'Folder','Zone','History','Cooldown'])find(key).oninput=changed;
+ page.addEventListener('pageshow',refresh);
 })();
-</script>
-</div></div></div></body></html>
+</script></div></div></div></body></html>

@@ -34,7 +34,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages
     public static Plugin Instance { get; private set; } = null!;
     public Rotation Selector { get; } = new();
     public override Guid Id => Guid.Parse("60ea8eac-69a5-4263-a34e-8108e9c34028");
-    public override string Name => "Moonfin Intros";
+    public override string Name => "Imnita Intros";
     public override string Description => "Local cinema prerolls with a seasonal calendar and per-viewer rotation.";
     public Plugin(IApplicationPaths paths, IXmlSerializer xml):base(paths,xml) => Instance=this;
     public IEnumerable<PluginPageInfo> GetPages() => [
@@ -44,7 +44,7 @@ public sealed class Plugin : BasePlugin<Settings>, IHasWebPages
 
 public sealed class Provider(ILogger<Provider> log) : IIntroProvider
 {
-    public string Name => "Moonfin Intros";
+    public string Name => "Imnita Intros";
     public Task<IEnumerable<IntroInfo>> GetIntros(BaseItem item, User user)
     {
         try
@@ -81,19 +81,48 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
     [HttpGet("Counts")]
     public ActionResult Counts() => Ok(Plugin.Instance.Selector.Counts());
 
+    [HttpGet("Inventory")]
+    public ActionResult Inventory()
+    {
+        var cfg=Plugin.Instance.Configuration;
+        try
+        {
+            if (!Directory.Exists(cfg.Folder)) return Ok(new { State="Missing" });
+            var files=new DirectoryInfo(cfg.Folder).EnumerateFiles().ToArray();
+            var names=files.Where(IsClip).Select(f=>f.Name).ToHashSet();
+            return Ok(new {
+                State="Ready", Files=names.Count,
+                Archives=files.Count(f=>f.Extension.Equals(".zip",StringComparison.OrdinalIgnoreCase)),
+                Missing=cfg.Clips.Where(c=>!names.Contains(c.File)).Select(c=>c.File).ToArray(),
+                Added=names.Except(cfg.Clips.Select(c=>c.File)).Count()
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Ok(new { State="Unreadable" });
+        }
+    }
+
+    private static bool IsClip(FileInfo f) =>
+        f.Extension.Equals(".mp4",StringComparison.OrdinalIgnoreCase) && f.LinkTarget==null &&
+        !f.Name.StartsWith('.') && !f.Name.StartsWith("Weave-",StringComparison.OrdinalIgnoreCase) && f.Length>0;
+
     [HttpPost("Scan")]
-    public ActionResult Scan()
+    public ActionResult Scan() => ScanFolder(Plugin.Instance.Configuration);
+
+    [HttpPost("Apply")]
+    public ActionResult Apply([FromBody] Settings settings) => ScanFolder(settings);
+
+    private ActionResult ScanFolder(Settings settings)
     {
         lock(ScanLock)
         {
             var p=Plugin.Instance;
-            var cfg=p.Configuration;
+            var cfg=settings;
             if (!Path.IsPathFullyQualified(cfg.Folder) || !Directory.Exists(cfg.Folder))
                 return BadRequest("Choose a readable absolute directory on the Jellyfin server.");
             var files=new DirectoryInfo(cfg.Folder).EnumerateFiles()
-                .Where(f=>f.Extension.Equals(".mp4",StringComparison.OrdinalIgnoreCase) && f.LinkTarget==null &&
-                    !f.Name.StartsWith('.') && !f.Name.StartsWith("Weave-",StringComparison.OrdinalIgnoreCase) &&
-                    f.Length>0).OrderBy(f=>f.Name).ToList();
+                .Where(IsClip).OrderBy(f=>f.Name).ToList();
             if (files.Count==0) return BadRequest("No MP4s found. Check your server mount.");
             var next=new List<Clip>();
             foreach(var file in files)
