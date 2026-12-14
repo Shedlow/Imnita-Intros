@@ -15,7 +15,8 @@ using MediaBrowser.Common.Api;
 [assembly: System.Runtime.InteropServices.Guid("60ea8eac-69a5-4263-a34e-8108e9c34028")]
 namespace Moonfin.Intros;
 
-public class Settings : BasePluginConfiguration
+[System.Xml.Serialization.XmlRoot("Settings")]
+public class ImnitaSettings : BasePluginConfiguration
 {
     public string Folder { get; set; } = "/prerolls";
     public string Zone { get; set; } = "Australia/Sydney";
@@ -29,16 +30,37 @@ public class Settings : BasePluginConfiguration
     public Occasion[] Events { get; set; } = Collection.Calendar();
 }
 
-public sealed class Plugin : BasePlugin<Settings>, IHasWebPages
+public sealed class Plugin : BasePlugin<ImnitaSettings>, IHasWebPages
 {
     public static Plugin Instance { get; private set; } = null!;
     public Rotation Selector { get; } = new();
     public override Guid Id => Guid.Parse("60ea8eac-69a5-4263-a34e-8108e9c34028");
     public override string Name => "Imnita Intros";
     public override string Description => "Local cinema prerolls with a seasonal calendar and per-viewer rotation.";
-    public Plugin(IApplicationPaths paths, IXmlSerializer xml):base(paths,xml) => Instance=this;
+    public bool Duplicate => AppDomain.CurrentDomain.GetAssemblies().Count(a=>a.GetName().Name=="Moonfin.Intros")>1;
+    public string? Maintenance { get; private set; }
+    public Plugin(IApplicationPaths paths, IXmlSerializer xml,
+        Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime, ILogger<Plugin> log):base(paths,xml)
+    {
+        Instance=this;
+        lifetime.ApplicationStarted.Register(() => CheckLegacy(false));
+        lifetime.ApplicationStopped.Register(() => CheckLegacy(true));
+        void CheckLegacy(bool stopping)
+        {
+            try
+            {
+                Maintenance=LegacyMigration.Run(paths.PluginsPath,Id,stopping);
+                if (Maintenance!=null) log.LogWarning("{Maintenance}",Maintenance);
+            }
+            catch (Exception ex)
+            {
+                Maintenance="Could not retire an older version. Review the Jellyfin log and folder permissions.";
+                log.LogWarning(ex,"{Maintenance}",Maintenance);
+            }
+        }
+    }
     public IEnumerable<PluginPageInfo> GetPages() => [
-        new() { Name="MoonfinIntros", EmbeddedResourcePath="Moonfin.Intros.settings.html" }
+        new() { Name="ImnitaIntros", EmbeddedResourcePath="Moonfin.Intros.settings.html" }
     ];
 }
 
@@ -50,6 +72,7 @@ public sealed class Provider(ILogger<Provider> log) : IIntroProvider
         try
         {
             var p=Plugin.Instance;
+            if (p.Duplicate) return Task.FromResult(Enumerable.Empty<IntroInfo>());
             var cfg=p.Configuration;
             if (cfg.Enabled && ((item is Movie && cfg.Movies) || (item is Episode && cfg.Episodes)))
             {
@@ -73,10 +96,13 @@ public sealed class Provider(ILogger<Provider> log) : IIntroProvider
     }
 }
 
-[ApiController, Route("MoonfinIntros"), Authorize(Policy=Policies.RequiresElevation)]
+[ApiController, Route("ImnitaIntros"), Authorize(Policy=Policies.RequiresElevation)]
 public sealed class IntrosController(ILibraryManager library) : ControllerBase
 {
     private static readonly object ScanLock=new();
+
+    [HttpGet("Health")]
+    public ActionResult Health() => Ok(new { Plugin.Instance.Duplicate, Plugin.Instance.Maintenance, Counts=Plugin.Instance.Selector.Counts() });
 
     [HttpGet("Counts")]
     public ActionResult Counts() => Ok(Plugin.Instance.Selector.Counts());
@@ -84,6 +110,7 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
     [HttpGet("Inventory")]
     public ActionResult Inventory()
     {
+        if (Plugin.Instance.Duplicate) return Conflict();
         var cfg=Plugin.Instance.Configuration;
         try
         {
@@ -108,13 +135,14 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
         !f.Name.StartsWith('.') && !f.Name.StartsWith("Weave-",StringComparison.OrdinalIgnoreCase) && f.Length>0;
 
     [HttpPost("Scan")]
-    public ActionResult Scan() => ScanFolder(Plugin.Instance.Configuration);
+    public ActionResult Scan() => Plugin.Instance.Duplicate ? Conflict() : ScanFolder(Plugin.Instance.Configuration);
 
     [HttpPost("Apply")]
-    public ActionResult Apply([FromBody] Settings settings) => ScanFolder(settings);
+    public ActionResult Apply([FromBody] ImnitaSettings settings) => ScanFolder(settings);
 
-    private ActionResult ScanFolder(Settings settings)
+    private ActionResult ScanFolder(ImnitaSettings settings)
     {
+        if (Plugin.Instance.Duplicate) return Conflict();
         lock(ScanLock)
         {
             var p=Plugin.Instance;

@@ -23,3 +23,22 @@ Check(Next(Guid.NewGuid())!=null,"Viewer isolation");
 var seq=Enumerable.Range(0,5).Select(i=>r.Pick(Pool(12,15),uid,null,now,0,5)!.File).ToList();
 Check(seq.Take(4).Distinct().Count()==4 && seq[4]==seq[0],"Small pool recency");
 Check(r.Pick([],uid,null,now,0,0)==null,"Empty folder");
+
+var root=Directory.CreateTempSubdirectory();
+try
+{
+    var plugins=Path.Combine(root.FullName,"plugins");
+    var id=Guid.NewGuid();
+    string? Run()=>LegacyMigration.Run(plugins,id,true);
+    Directory.CreateDirectory(plugins);
+    Check(Run()==null,"Clean install");
+    var old=Directory.CreateDirectory(Path.Combine(plugins,LegacyMigration.Legacy)).FullName;
+    var dll=Path.Combine(old,"Moonfin.Intros.dll");
+    var meta=Path.Combine(old,"meta.json");
+    File.WriteAllText(dll,"custom");
+    File.WriteAllText(meta,System.Text.Json.JsonSerializer.Serialize(new {guid=id,name="Moonfin Intros",version="1.0.0.0"}));
+    Check(Run()!=null && File.Exists(dll),"Keep unofficial binaries");
+    File.WriteAllText(Path.Combine(old,"other.txt"),"leave alone");
+    Check(Run()!=null && Directory.Exists(old),"Keep mixed directories");
+}
+finally { root.Delete(true); }

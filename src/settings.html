@@ -40,6 +40,7 @@
 <form class="mi">
 <div class="miHero">
 <h1>Imnita Intros</h1>
+<p id="miMaintenance" class="miError" role="alert" hidden></p>
 <p id="miHealth" role="status">Checking the server folder…</p>
 <div class="miStats"><span><b id="miTotal">–</b>Scanned</span><span><b id="miDaily">–</b>Everyday</span><span><b id="miScheduled">–</b>Events on</span></div>
 </div>
@@ -80,8 +81,8 @@
  const page=document.getElementById('moonfinIntroPage'),find=id=>page.querySelector('#mi'+id);
  const guid='60ea8eac-69a5-4263-a34e-8108e9c34028',form=page.querySelector('form');
  const flags=['Enabled','Movies','Episodes','Matching'];
- const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('MoonfinIntros/'+name),dataType:'json'});
- let cfg,counts={},inventory={},savedFolder='',busy=false,dirty=false;
+ const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('ImnitaIntros/'+name),dataType:'json'});
+ let blocked=false,cfg,counts={},inventory={},savedFolder='',busy=false,dirty=false;
  function node(tag,cls,value){
   const el=document.createElement(tag);el.className=cls||'';if(value!=null)el.textContent=value;return el;
  }
@@ -102,7 +103,7 @@
  tab('Home');
  function lock(value){
   busy=value;
-  for(const el of form.elements)el.disabled=value;
+  for(const el of form.elements)el.disabled=value||blocked;
  }
  function changed(){
   dirty=true;status('Unsaved changes');summary();
@@ -210,8 +211,20 @@
   }
  }
  async function load(){
+  const report=await api('Health','GET').catch(()=>null);
+  counts=report?.Counts||{};
+
+  const alert=find('Maintenance');
+  alert.textContent=report?(report.Maintenance||''):'Plugin status unavailable. Check the Jellyfin log for duplicate installations.';
+  alert.hidden=!alert.textContent;
+  blocked=!report||report.Duplicate;
+  if(blocked){
+   find('Health').textContent='Settings paused until a single plugin version is active. Restart Jellyfin and reopen this page.';
+   status('Settings paused',true);
+   return;
+  }
   cfg=await ApiClient.getPluginConfiguration(guid);
-  [counts,inventory]=await Promise.all([api('Counts','GET').catch(()=>({})),api('Inventory','GET').catch(()=>({}))]);
+  inventory=await api('Inventory','GET').catch(()=>({}));
   savedFolder=cfg.Folder;
   for(const key of flags)find(key).checked=cfg[key];
   for(const key of ['Folder','Zone','History','Cooldown'])find(key).value=cfg[key];
@@ -238,7 +251,7 @@
    for(const key of flags)next[key]=find(key).checked;
    for(const key of ['Folder','Zone'])next[key]=find(key).value.trim();
    for(const key of ['History','Cooldown'])next[key]=Number(find(key).value);
-   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('MoonfinIntros/Apply'),data:JSON.stringify(next),contentType:'application/json'});
+   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/Apply'),data:JSON.stringify(next),contentType:'application/json'});
    else await ApiClient.updatePluginConfiguration(guid,next);
    await load();status(scan?'Scanned '+cfg.Clips.length+' clips':'Changes saved');
   }catch{status('Could not save. Check the folder, MP4s and server permissions.',true)}
