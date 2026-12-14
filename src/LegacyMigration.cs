@@ -15,7 +15,8 @@ internal static class LegacyMigration
         var messages=new List<string>();
         foreach (var (folder,version,hash) in new[] {
             (Legacy,"1.0.0.0",Hash),
-            ("Imnita Intros_1.1.0.0","1.1.0.0","82928AC6BAC58A68FF08EF1A4F4C70D5A1F2E6BC4E0355D803BA8272E190D677")
+            ("Imnita Intros_1.1.0.0","1.1.0.0","82928AC6BAC58A68FF08EF1A4F4C70D5A1F2E6BC4E0355D803BA8272E190D677"),
+            ("Imnita Intros_1.2.0.0","1.2.0.0","52B0C1F50DAD6373AF25E37725794B4292A372343E86A3D5CF95A44D373F911F")
         })
         {
             var result=Check(plugins,id,stopping,folder,version,hash);

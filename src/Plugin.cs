@@ -43,19 +43,32 @@ public sealed class Plugin : BasePlugin<ImnitaSettings>, IHasWebPages
         Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime, ILogger<Plugin> log):base(paths,xml)
     {
         Instance=this;
-        lifetime.ApplicationStarted.Register(() => CheckLegacy(false));
+        lifetime.ApplicationStarted.Register(() =>
+        {
+            var current=typeof(Plugin).Assembly.GetName();
+            var versions=AppDomain.CurrentDomain.GetAssemblies()
+                .Select(a=>a.GetName()).Where(a=>a.Name==current.Name)
+                .Select(a=>a.Version).Order().ToArray();
+            if (versions.Length>1)
+                log.LogWarning("Imnita Intros {Version} started with multiple copies loaded [{Versions}]. This provider and settings edits are paused.",
+                    current.Version,string.Join(", ",versions.Select(v=>v?.ToString())));
+            else
+                log.LogInformation("Imnita Intros {Version} started. Single copy loaded.",current.Version);
+            CheckLegacy(false);
+        });
         lifetime.ApplicationStopped.Register(() => CheckLegacy(true));
         void CheckLegacy(bool stopping)
         {
             try
             {
                 Maintenance=LegacyMigration.Run(paths.PluginsPath,Id,stopping);
-                if (Maintenance!=null) log.LogWarning("{Maintenance}",Maintenance);
+                if (Maintenance!=null) log.LogWarning("Imnita Intros {Phase}. {Maintenance}",
+                    stopping ? "shutdown" : "startup",Maintenance);
             }
             catch (Exception ex)
             {
                 Maintenance="Could not retire an older version. Review the Jellyfin log and folder permissions.";
-                log.LogWarning(ex,"{Maintenance}",Maintenance);
+                log.LogWarning(ex,"Imnita Intros {Phase}. {Maintenance}",stopping ? "shutdown" : "startup",Maintenance);
             }
         }
     }

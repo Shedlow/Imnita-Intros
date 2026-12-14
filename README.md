@@ -6,11 +6,15 @@ An independent Jellyfin **12.4** server plugin for local MP4 cinema prerolls. It
 
 Imnita Intros keeps the original plugin ID, configuration filename and repository URL. Update in place and restart Jellyfin. Keep the existing repository and configuration.
 
+### Startup diagnostics
+
+From 1.2.1.0, search the Jellyfin log for `Moonfin.Intros.Plugin`. A normal start reports the running version and a single loaded copy at Information level. A warning lists duplicate versions and pauses the new provider. Check shutdown messages for completed moves. Jellyfin's own “Plugin updated” message describes the installed package. Check the next startup for the version actually loaded.
+
 ### Automatic recovery in 1.2
 
 Back up your existing `plugins/configurations/Moonfin.Intros.xml` before upgrading. Install the update, restart Jellyfin, and open the new Imnita Intros page. If it reports old versions, let plugin updates finish and restart Jellyfin normally once more. Avoid editing settings through older pages during the upgrade.
 
-The plugin checks for the original public releases in `Moonfin Intros_1.0.0.0` and `Imnita Intros_1.1.0.0`. On graceful shutdown it rechecks the manifest ID, name, version, DLL SHA-256 and folder contents. Verified folders move beside the plugins directory as `Imnita-Intros-backup-<version>`. Backups are retained. This migration never restarts Jellyfin, replaces a backup or removes media. Fresh installs need no migration.
+The plugin checks for the original public releases in `Moonfin Intros_1.0.0.0`, `Imnita Intros_1.1.0.0` and (from 1.2.1.0) `Imnita Intros_1.2.0.0`. On graceful shutdown it rechecks the manifest ID, name, version, DLL SHA-256 and folder contents. Verified folders move beside the plugins directory as `Imnita-Intros-backup-<version>`. Backups are retained. This migration never restarts Jellyfin, replaces a backup or removes media. Fresh installs need no migration.
 
 The new dashboard pauses edits and the new provider skips selection while another copy is loaded. If the warning persists after a normal restart, check the latest startup log for multiple `Loaded assembly Moonfin.Intros` entries. A forced stop, read-only mount, modified package, extra files, symlink or existing backup can prevent the move. Stop Jellyfin and back up any confirmed obsolete directory outside the plugin tree manually. Keep the current DLL, configuration and separate Moonfin Server plugin. For rollback, stop Jellyfin, move the current package outside plugins and restore exactly one backup under its original folder name along with its matching settings.
 
