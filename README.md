@@ -4,7 +4,13 @@ An independent Jellyfin **12.4** server plugin for local MP4 cinema prerolls. It
 
 ## Upgrading from Moonfin Intros 1.0
 
-Imnita Intros keeps the original plugin ID, configuration filename and repository URL. Update in place and restart Jellyfin. No need to uninstall, rename the folder or add a second repository.
+Imnita Intros keeps the original plugin ID, configuration filename and repository URL. Update in place and restart Jellyfin. Keep the existing repository and configuration.
+
+### Duplicate Counts endpoint after the rename
+
+If Jellyfin logs `AmbiguousMatchException` for `/MoonfinIntros/Counts`, check the latest startup log for two `Loaded assembly Moonfin.Intros` entries. Jellyfin 12.4 can load both versions during the upgrade. Let plugin updates finish and restart Jellyfin once more. Reopen Imnita Intros and check that only one assembly loaded. Two files on disk alone do not prove both are active.
+
+If both versions still load or the same update keeps appearing, locate them with `find . -iname 'Moonfin.Intros.dll'` from the Jellyfin appdata directory on the host. Stop Jellyfin and move only the confirmed obsolete **Moonfin Intros_1.0.0.0** directory outside the plugins tree as a backup. Keep the current Imnita Intros folder, including its `Moonfin.Intros.dll`, and leave `configurations/Moonfin.Intros.xml` untouched. Start Jellyfin and verify the clip count and calendar. Leave the separate Moonfin Server plugin in place.
 
 The Overview tab checks for unextracted ZIPs, missing files and new MP4s. Preview a calendar date without changing your server clock or consuming a pick. Use Rotation to search films by filename and edit individual clips. Use Calendar to preview an event or change dates and clip numbers.
 
