@@ -8,6 +8,14 @@
     "category": "MoviesAndShows",
     "versions": [
       {
+        "version": "1.5.0.0",
+        "targetAbi": "12.4.0.0",
+        "changelog": "See https://github.com/Shedlow/Imnita-Intros/releases/tag/v1.5.0.0",
+        "sourceUrl": "https://github.com/Shedlow/Imnita-Intros/releases/download/v1.5.0.0/Imnita-Intros-1.5.0.0.zip",
+        "checksum": "cd5ae0d3c14268891f14558f9ac926ad",
+        "timestamp": "2026-12-14T03:26:51Z"
+      },
+      {
         "version": "1.4.0.0",
         "targetAbi": "12.4.0.0",
         "changelog": "See https://github.com/Shedlow/Imnita-Intros/releases/tag/v1.4.0.0",
