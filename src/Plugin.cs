@@ -13,7 +13,7 @@ using Microsoft.Extensions.Logging;
 using MediaBrowser.Common.Api;
 
 [assembly: System.Runtime.InteropServices.Guid("60ea8eac-69a5-4263-a34e-8108e9c34028")]
-namespace Moonfin.Intros;
+namespace Imnita.Intros;
 
 [System.Xml.Serialization.XmlRoot("Settings")]
 public class ImnitaSettings : BasePluginConfiguration
@@ -37,17 +37,18 @@ public sealed class Plugin : BasePlugin<ImnitaSettings>, IHasWebPages
     public override Guid Id => Guid.Parse("60ea8eac-69a5-4263-a34e-8108e9c34028");
     public override string Name => "Imnita Intros";
     public override string Description => "Local cinema prerolls with a seasonal calendar and per-viewer rotation.";
-    public bool Duplicate => AppDomain.CurrentDomain.GetAssemblies().Count(a=>a.GetName().Name=="Moonfin.Intros")>1;
+    public bool Duplicate => AppDomain.CurrentDomain.GetAssemblies().Count(a=>LegacyMigration.IsPlugin(a.GetName().Name))>1;
     public string? Maintenance { get; private set; }
     public Plugin(IApplicationPaths paths, IXmlSerializer xml,
         Microsoft.Extensions.Hosting.IHostApplicationLifetime lifetime, ILogger<Plugin> log):base(paths,xml)
     {
+        LegacyMigration.ImportSettings(paths.PluginConfigurationsPath);
         Instance=this;
         lifetime.ApplicationStarted.Register(() =>
         {
             var current=typeof(Plugin).Assembly.GetName();
             var versions=AppDomain.CurrentDomain.GetAssemblies()
-                .Select(a=>a.GetName()).Where(a=>a.Name==current.Name)
+                .Select(a=>a.GetName()).Where(a=>LegacyMigration.IsPlugin(a.Name))
                 .Select(a=>a.Version).Order().ToArray();
             if (versions.Length>1)
                 log.LogWarning("Imnita Intros {Version} started with multiple copies loaded [{Versions}]. This provider and settings edits are paused.",
@@ -73,7 +74,7 @@ public sealed class Plugin : BasePlugin<ImnitaSettings>, IHasWebPages
         }
     }
     public IEnumerable<PluginPageInfo> GetPages() => [
-        new() { Name="ImnitaIntros", EmbeddedResourcePath="Moonfin.Intros.settings.html" }
+        new() { Name="ImnitaIntrosSettings", EmbeddedResourcePath="Imnita.Intros.settings.html" }
     ];
 }
 
@@ -109,7 +110,7 @@ public sealed class Provider(ILogger<Provider> log) : IIntroProvider
     }
 }
 
-[ApiController, Route("ImnitaIntros"), Authorize(Policy=Policies.RequiresElevation)]
+[ApiController, Route("ImnitaIntros/v2"), Authorize(Policy=Policies.RequiresElevation)]
 public sealed class IntrosController(ILibraryManager library) : ControllerBase
 {
     private static readonly object ScanLock=new();
@@ -172,7 +173,7 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
                 if (video==null)
                 {
                     video=new Video { Id=Guid.NewGuid(), Name=Path.GetFileNameWithoutExtension(file.Name),
-                        Path=file.FullName, ProviderIds=new() { ["MoonfinIntros"]=file.Name } };
+                        Path=file.FullName, ProviderIds=new() { ["ImnitaIntros"]=file.Name } };
                     library.CreateItem(video,null);
                 }
                 var clip=cfg.Clips.FirstOrDefault(c=>c.File==file.Name) ?? Collection.New(file.Name,video.Id);

@@ -1,9 +1,9 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><title>Imnita Intros</title></head><body>
-<div id="moonfinIntroPage" data-role="page" class="page type-interior pluginConfigurationPage">
+<div id="imnitaIntroPage" data-role="page" class="page type-interior pluginConfigurationPage">
 <div data-role="content"><div class="content-primary">
 <style>
-#moonfinIntroPage .mi{max-width:940px;margin:auto;padding:1em 1em 3em;--line:#9497bc38;--accent:#cfb8ff;--muted:#b5b5c6;color:#f3efff;color-scheme:dark}
+#imnitaIntroPage .mi{max-width:940px;margin:auto;padding:1em 1em 3em;--line:#9497bc38;--accent:#cfb8ff;--muted:#b5b5c6;color:#f3efff;color-scheme:dark}
 .mi .miCard,.mi .miHero{background:#191920;border:1px solid var(--line);padding:1.25em;border-radius:16px;margin:0 0 1em}
 .mi .miHero{background:linear-gradient(115deg,#2d2345,#191921 65%,#331e30)}
 .mi h1,.mi h2,.mi p{margin:0 0 .6em;line-height:1.4}
@@ -35,7 +35,7 @@
 .mi .miDetail p{margin-top:.7em}
 .mi .miDetail input:not([type=checkbox]),.mi .miCard label input:not([type=checkbox]){display:block;margin-top:.36em}
 .mi [hidden]{display:none!important}
-@media(max-width:620px){#moonfinIntroPage .mi{padding:.45em}.mi .miCard,.mi .miHero{padding:1em}.mi .miTabs{font-size:.86em}.mi .miStats{gap:.45em}.mi .miActions{padding:.65em}.mi .miLine .miTitle{flex-basis:100%}}
+@media(max-width:620px){#imnitaIntroPage .mi{padding:.45em}.mi .miCard,.mi .miHero{padding:1em}.mi .miTabs{font-size:.86em}.mi .miStats{gap:.45em}.mi .miActions{padding:.65em}.mi .miLine .miTitle{flex-basis:100%}}
 </style>
 <form class="mi">
 <div class="miHero">
@@ -78,10 +78,10 @@
 </form>
 <script>
 (function(){
- const page=document.getElementById('moonfinIntroPage'),find=id=>page.querySelector('#mi'+id);
+ const page=document.getElementById('imnitaIntroPage'),find=id=>page.querySelector('#mi'+id);
  const guid='60ea8eac-69a5-4263-a34e-8108e9c34028',form=page.querySelector('form');
  const flags=['Enabled','Movies','Episodes','Matching'];
- const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('ImnitaIntros/'+name),dataType:'json'});
+ const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('ImnitaIntros/v2/'+name),dataType:'json'});
  let blocked=false,cfg,counts={},inventory={},savedFolder='',busy=false,dirty=false;
  function node(tag,cls,value){
   const el=document.createElement(tag);el.className=cls||'';if(value!=null)el.textContent=value;return el;
@@ -251,7 +251,7 @@
    for(const key of flags)next[key]=find(key).checked;
    for(const key of ['Folder','Zone'])next[key]=find(key).value.trim();
    for(const key of ['History','Cooldown'])next[key]=Number(find(key).value);
-   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/Apply'),data:JSON.stringify(next),contentType:'application/json'});
+   if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/v2/Apply'),data:JSON.stringify(next),contentType:'application/json'});
    else await ApiClient.updatePluginConfiguration(guid,next);
    await load();status(scan?'Scanned '+cfg.Clips.length+' clips':'Changes saved');
   }catch{status('Could not save. Check the folder, MP4s and server permissions.',true)}

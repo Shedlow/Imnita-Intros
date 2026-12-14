@@ -1,4 +1,4 @@
-namespace Moonfin.Intros;
+namespace Imnita.Intros;
 
 public sealed class Clip
 {

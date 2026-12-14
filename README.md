@@ -2,21 +2,13 @@
 
 An independent Jellyfin **12.4** server plugin for local MP4 cinema prerolls. It works through Jellyfin's intro provider interface, including clients with Moonfin Cinema Mode. No separate client plugin, external service or media upload is required. This is a community project, unaffiliated with Jellyfin and Moonfin.
 
-## Upgrading from Moonfin Intros 1.0
+## Upgrading to Imnita Intros 1.3
 
-Imnita Intros keeps the original plugin ID, configuration filename and repository URL. Update in place and restart Jellyfin. Keep the existing repository and configuration.
+In Jellyfin Dashboard → Plugins → Repositories, edit the existing entry. Set its name to **Imnita Intros** and use the manifest URL below. Avoid duplicate entries. Back up your plugin configuration before updating. Run Update Plugins and restart Jellyfin normally.
 
-### Startup diagnostics
+The plugin ID is unchanged. The active assembly is `Imnita.Intros.dll`. On first load, the plugin imports the previous XML into `plugins/configurations/Imnita.Intros.xml` if that destination is absent. It leaves the original file for rollback. Verify your clip count and calendar before saving.
 
-From 1.2.1.0, search the Jellyfin log for `Moonfin.Intros.Plugin`. A normal start reports the running version and a single loaded copy at Information level. A warning lists duplicate versions and pauses the new provider. Check shutdown messages for completed moves. Jellyfin's own “Plugin updated” message describes the installed package. Check the next startup for the version actually loaded.
-
-### Automatic recovery in 1.2
-
-Back up your existing `plugins/configurations/Moonfin.Intros.xml` before upgrading. Install the update, restart Jellyfin, and open the new Imnita Intros page. If it reports old versions, let plugin updates finish and restart Jellyfin normally once more. Avoid editing settings through older pages during the upgrade.
-
-The plugin checks for the original public releases in `Moonfin Intros_1.0.0.0`, `Imnita Intros_1.1.0.0` and (from 1.2.1.0) `Imnita Intros_1.2.0.0`. On graceful shutdown it rechecks the manifest ID, name, version, DLL SHA-256 and folder contents. Verified folders move beside the plugins directory as `Imnita-Intros-backup-<version>`. Backups are retained. This migration never restarts Jellyfin, replaces a backup or removes media. Fresh installs need no migration.
-
-The new dashboard pauses edits and the new provider skips selection while another copy is loaded. If the warning persists after a normal restart, check the latest startup log for multiple `Loaded assembly Moonfin.Intros` entries. A forced stop, read-only mount, modified package, extra files, symlink or existing backup can prevent the move. Stop Jellyfin and back up any confirmed obsolete directory outside the plugin tree manually. Keep the current DLL, configuration and separate Moonfin Server plugin. For rollback, stop Jellyfin, move the current package outside plugins and restore exactly one backup under its original folder name along with its matching settings.
+Search the Jellyfin log for `Imnita.Intros.Plugin`. The startup line reports the running version. When multiple copies load, the new provider and settings edits pause. If prompted, allow updates to finish and restart normally once more. During shutdown, verified versions 1.0 through 1.2.1 move to versioned backups beside the plugins directory. The plugin checks the folder contents, manifest and DLL fingerprint before moving anything. It never replaces a backup. If cleanup is skipped, stop Jellyfin and move only confirmed obsolete plugin directories outside the plugins tree. Keep the current plugin, configurations and separate client integrations.
 
 The Overview tab checks for unextracted ZIPs, missing files and new MP4s. Preview a calendar date without changing your server clock or consuming a pick. Use Rotation to search films by filename and edit individual clips. Use Calendar to preview an event or change dates and clip numbers.
 
@@ -27,7 +19,7 @@ On Unraid, extract your media ZIP in the host share and map the share into the J
 1. In Jellyfin Dashboard → Plugins → Repositories, add **Imnita Intros** with this manifest URL.
 
    ```text
-   https://raw.githubusercontent.com/Shedlow/Moonfin-Intros/main/manifest.json
+   https://raw.githubusercontent.com/Shedlow/Imnita-Intros/main/manifest.json
    ```
 
 2. Open Catalog, install **Imnita Intros** and disable other preroll providers such as Local Intros. Restart Jellyfin. Keep the old plugin configuration for rollback.

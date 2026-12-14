@@ -1,4 +1,4 @@
-using Moonfin.Intros;
+using Imnita.Intros;
 
 static void Check(bool value, string name)
 {
@@ -27,6 +27,15 @@ Check(r.Pick([],uid,null,now,0,0)==null,"Empty folder");
 var root=Directory.CreateTempSubdirectory();
 try
 {
+    var original=Path.Combine(root.FullName,"Moonfin.Intros.xml");
+    var current=Path.Combine(root.FullName,"Imnita.Intros.xml");
+    File.WriteAllText(original,"<Settings><History>9</History></Settings>");
+    LegacyMigration.ImportSettings(root.FullName);
+    Check(File.ReadAllText(current)==File.ReadAllText(original),"Import legacy XML and retain rollback copy");
+    File.WriteAllText(current,"<Settings><History>8</History></Settings>");
+    LegacyMigration.ImportSettings(root.FullName);
+    Check(File.ReadAllText(current).Contains(">8<"),"Never overwrite current settings");
+    Check(LegacyMigration.IsPlugin("Imnita.Intros") && LegacyMigration.IsPlugin("Moonfin.Intros") && !LegacyMigration.IsPlugin("Moonfin.Server"),"Recognize both plugin assemblies");
     var plugins=Path.Combine(root.FullName,"plugins");
     var id=Guid.NewGuid();
     string? Run()=>LegacyMigration.Run(plugins,id,true);

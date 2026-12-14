@@ -6,8 +6,8 @@ import json
 import zipfile
 import xml.etree.ElementTree as ET
 
-version = ET.parse("src/Moonfin.Intros.csproj").findtext(".//Version")
-dll = Path("src/bin/Release/net10.0/Moonfin.Intros.dll")
+version = ET.parse("src/Imnita.Intros.csproj").findtext(".//Version")
+dll = Path("src/bin/Release/net10.0/Imnita.Intros.dll")
 dest = Path("dist") / f"Imnita-Intros-{version}.zip"
 dest.parent.mkdir(exist_ok=True)
 with zipfile.ZipFile(dest, "w") as z:
@@ -27,8 +27,8 @@ entry["versions"] = [v for v in entry["versions"] if v["version"] != version]
 entry["versions"].insert(0, {
     "version": version,
     "targetAbi": "12.4.0.0",
-    "changelog": f"See https://github.com/Shedlow/Moonfin-Intros/releases/tag/v{version}",
-    "sourceUrl": f"https://github.com/Shedlow/Moonfin-Intros/releases/download/v{version}/{dest.name}",
+    "changelog": f"See https://github.com/Shedlow/Imnita-Intros/releases/tag/v{version}",
+    "sourceUrl": f"https://github.com/Shedlow/Imnita-Intros/releases/download/v{version}/{dest.name}",
     "checksum": hashlib.md5(dest.read_bytes()).hexdigest(),
     "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 })
