@@ -23,7 +23,13 @@ public class ImnitaSettings : BasePluginConfiguration
     public bool Enabled { get; set; } = true;
     public bool Movies { get; set; } = true;
     public bool Episodes { get; set; } = true;
+    public string MovieMode { get; set; } = "fresh";
+    public string EpisodeMode { get; set; } = "fresh";
+    public string AnimeMode { get; set; } = "";
+    public string AnimeTerms { get; set; } = "";
+    public LibraryRule[] LibraryRules { get; set; } = [];
     public bool Matching { get; set; }
+    public int SwitchSeconds { get; set; }
     public int Cooldown { get; set; }
     public int History { get; set; } = 5;
     public Clip[] Clips { get; set; } = [];
@@ -78,7 +84,7 @@ public sealed class Plugin : BasePlugin<ImnitaSettings>, IHasWebPages
     ];
 }
 
-public sealed class Provider(ILogger<Provider> log) : IIntroProvider
+public sealed class Provider(ILogger<Provider> log, ILibraryManager library, IUserDataManager data) : IIntroProvider
 {
     public string Name => "Imnita Intros";
     public Task<IEnumerable<IntroInfo>> GetIntros(BaseItem item, User user)
@@ -88,19 +94,37 @@ public sealed class Provider(ILogger<Provider> log) : IIntroProvider
             var p=Plugin.Instance;
             if (p.Duplicate) return Task.FromResult(Enumerable.Empty<IntroInfo>());
             var cfg=p.Configuration;
-            if (cfg.Enabled && ((item is Movie && cfg.Movies) || (item is Episode && cfg.Episodes)))
+            if (cfg.Enabled && item is Movie or Episode)
             {
                 var now=DateTimeOffset.UtcNow;
                 var day=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,TimeZoneInfo.FindSystemTimeZoneById(cfg.Zone)).DateTime);
                 var ep=item as Episode;
+                var standard=ep==null ? (cfg.Movies ? cfg.MovieMode : "off") : (cfg.Episodes ? cfg.EpisodeMode : "off");
+                var rules=cfg.LibraryRules.Length==0 ? Array.Empty<string>() :
+                    library.GetCollectionFolders(item).SelectMany(folder=>cfg.LibraryRules
+                        .Where(r=>Guid.TryParse(r.Id,out var id) && id==folder.Id).Select(r=>r.Mode)).ToArray();
+                var sources=cfg.Matching || (cfg.AnimeMode.Length>0 && cfg.AnimeTerms.Length>0)
+                    ? new BaseItem?[]{item,ep?.Series,ep?.Season}.OfType<BaseItem>() : [];
+                var anime=cfg.AnimeMode.Length>0 && Playback.Matches(cfg.AnimeTerms,
+                    sources.SelectMany(s=>s.Tags.Concat(s.Genres)));
+                var mode=Playback.Resolve(standard,cfg.AnimeMode,anime,rules);
+                if (mode=="off") { p.Selector.Skip("Rule"); return Task.FromResult(Enumerable.Empty<IntroInfo>()); }
+                if (mode!="always")
+                {
+                    var state=data.GetUserData(user,item);
+                    if (!Playback.Allow(mode,state?.PlaybackPositionTicks??0,state?.Played??false))
+                    {
+                        p.Selector.Skip(state?.PlaybackPositionTicks>0 ? "Progress" : "Watched");
+                        return Task.FromResult(Enumerable.Empty<IntroInfo>());
+                    }
+                }
                 var tags=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 if (cfg.Matching)
-                    foreach (var source in new BaseItem?[]{item,ep?.Series,ep?.Season})
-                        if (source!=null)
-                            tags.UnionWith(source.Tags.Concat(source.Genres).Concat(source.Studios));
+                    foreach (var source in sources)
+                        tags.UnionWith(source.Tags.Concat(source.Genres).Concat(source.Studios));
                 var clips=cfg.Clips.Where(c=>c.ItemId!=item.Id && File.Exists(Path.Combine(cfg.Folder,c.File))).ToArray();
                 var pool=Rotation.Pool(clips,cfg.Events,day,tags);
-                var clip=p.Selector.Pick(pool,user.Id,ep?.SeriesId,now,cfg.Cooldown,cfg.History);
+                var clip=p.Selector.Pick(pool,user.Id,ep?.SeriesId,now,cfg.Cooldown,cfg.History,cfg.SwitchSeconds);
                 if (clip!=null)
                     return Task.FromResult<IEnumerable<IntroInfo>>([new IntroInfo { ItemId=clip.ItemId, Path=Path.Combine(cfg.Folder,clip.File) }]);
             }
@@ -116,7 +140,11 @@ public sealed class IntrosController(ILibraryManager library) : ControllerBase
     private static readonly object ScanLock=new();
 
     [HttpGet("Health")]
-    public ActionResult Health() => Ok(new { Plugin.Instance.Duplicate, Plugin.Instance.Maintenance, Counts=Plugin.Instance.Selector.Counts() });
+    public ActionResult Health() => Ok(new { Plugin.Instance.Duplicate, Plugin.Instance.Maintenance, Skips=Plugin.Instance.Selector.Skips(), Counts=Plugin.Instance.Selector.Counts() });
+
+    [HttpGet("Libraries")]
+    public ActionResult Libraries() => Ok(library.GetVirtualFolders(false)
+        .Select(f=>new { Id=f.ItemId, Name=f.Name }).OrderBy(f=>f.Name).ToArray());
 
     [HttpGet("Counts")]
     public ActionResult Counts() => Ok(Plugin.Instance.Selector.Counts());

@@ -29,6 +29,15 @@ On Unraid, extract your media ZIP in the host share and map the share into the J
 
 Leave the repository enabled for updates. Check the plugin dashboard and restart when requested by Jellyfin. To roll back, disable Imnita Intros, re-enable the previous provider and restart. A manual install is also possible by extracting the release ZIP into its own folder under the Jellyfin plugins directory.
 
+## Playback controls in 1.4
+
+Open **Playback → Use recommended settings**, review the changes and save. This preset enables movies and TV rules, assigns a library named Anime, skips saved progress, and sets the rapid switching and series timers to 20 seconds and 90 minutes. It leaves the global switch, metadata terms, other library overrides and calendar alone. Timers are optional. Upgrading keeps the existing series duration and starts with rapid switching off.
+
+* Enabled movie and episode rules default to **Skip saved progress**. Jellyfin provides the viewer and item to the intro provider. A saved position can also suppress an explicit restart from the beginning. **Unwatched only** additionally skips completed titles. **Every request** still respects timers and requires a client request.
+* Libraries come from Jellyfin and are linked by ID. Choose **Anime** to follow the anime rule, or choose a specific rule directly. Optional anime metadata uses exact tags or genres on the item, series or season. Specific library rules beat anime and media defaults. Overlapping explicit rules use Off, Unwatched only, Skip saved progress, then Every request in order.
+* **Why did it skip?** counts decisions in memory. It cannot see requests omitted by the client. The counters contain no usernames or viewing history. **Rotation → Preview** downloads the original short MP4 to the browser without making a selection or starting a reported playback session.
+* Keep other preroll providers disabled. Episode segment skipping is separate. This plugin does not create a second stream, prefetch the feature, change transcoding or write user progress. Clients control queue transitions and buffering.
+
 ## Selection
 
 * Calendar windows take priority, then optional metadata matches, then everyday. If nothing qualifies playback continues without a preroll. Disable **On** to exclude a file everywhere. Disable only **Everyday** to reserve a file for specific events or matches.
@@ -36,7 +45,7 @@ Leave the repository enabled for updates. Check the plugin dashboard and restart
 * Calendar entries refer to filename numbers, for example `07-evergreen.mp4`. Scan defaults for the numbered 50-look collection enable everyday rotation for 01–06, 25 and 28–50. Other filenames can be managed with the same switches. Review defaults before use with another collection.
 * Library matching is off by default. It uses exact case-insensitive tags, genres and studios on the media item and, for episodes, the season and series. Commas separate alternatives. It does not read client-side or editor tags.
 * The last five distinct selections per viewer are avoided when possible. A small pool progressively allows the oldest pick. Weights 1–100 apply after recent picks are excluded. Set history to 0 for independent weighted draws.
-* The same-series timer is off by default. Set a cooldown in minutes to skip further intro requests for that series until a long enough gap. A different series or movie ends that run. This is a request-based approximation, not an autoplay detector.
+* The same-series timer is off by default. Set a cooldown in minutes to skip further intro requests for that series until a long enough gap. Each series has its own timer per viewer, bounded to 128 recent series. The rapid switching timer covers all eligible requests for the viewer and restarts with each one. Both are request-based approximations.
 * Selections and cooldowns are held in memory and reset on server restart. Counts measure selections, not confirmed plays. Repeated requests from one client can advance rotation more than once.
 
 ## Development

@@ -51,3 +51,26 @@ try
     Check(Run()!=null && Directory.Exists(old),"Keep mixed directories");
 }
 finally { root.Delete(true); }
+Check(!Playback.Allow("fresh",1,false) && Playback.Allow("fresh",0,true),"Skip saved progress, allow replay");
+Check(!Playback.Allow("new",0,true) && Playback.Allow("new",0,false),"Unwatched only");
+Check(Playback.Allow("always",100,true) && !Playback.Allow("off",0,false),"Always and off");
+Check(Playback.Resolve("off","fresh",false,["anime"])=="fresh","Separate anime library");
+Check(Playback.Resolve("off","",false,["anime"])=="off","Anime inherits disabled TV");
+Check(Playback.Resolve("always","always",true,["off","anime"])=="off","Disabled library takes priority");
+Check(Playback.Matches("Anime, manga",["MANGA"]) && !Playback.Matches("Anime",["Animation"]),"Exact metadata");
+Check(Playback.Resolve("fresh","off",true,["always"])=="always","Explicit library above genre");
+var rapid=new Rotation();
+Parallel.For(0,200,i=>CheckPick(rapid.Pick(clips,uid,null,now,0,5)));
+static void CheckPick(Clip? c){if(c==null)throw new Exception("Concurrent pick failed");}
+Check(rapid.Counts().Values.Sum()==200,"200 concurrent picks");
+var binge=new Rotation();
+var other=Guid.NewGuid();
+Clip? Watch(int seconds,Guid? series=null)=>binge.Pick(clips,uid,series,now.AddSeconds(seconds),90,5,20);
+Check(Watch(0,tv)!=null && Watch(1,other)==null && Watch(19)==null && Watch(38)==null,"Rapid switching extends quiet period");
+Check(Watch(58,other)!=null && Watch(100,tv)==null && Watch(5000,other)==null,"Independent series windows and new series after browsing");
+Check(Watch(5500,tv)!=null,"Series cooldown expires at boundary");
+Check(binge.Skips()["Series"]==2 && binge.Skips()["Switch"]==3,"Skip counters");
+var burst=new Rotation();
+Parallel.For(0,100,i=>burst.Pick(clips,uid,null,now,90,5,20));
+Check(burst.Counts().Values.Sum()==1 && burst.Skips()["Switch"]==99,"Concurrent switch suppression");
+Check(burst.Pick(clips,other,null,now,90,5,20)!=null,"Separate viewers while switching");

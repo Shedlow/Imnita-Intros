@@ -44,7 +44,7 @@
 <p id="miHealth" role="status">Checking the server folder…</p>
 <div class="miStats"><span><b id="miTotal">–</b>Scanned</span><span><b id="miDaily">–</b>Everyday</span><span><b id="miScheduled">–</b>Events on</span></div>
 </div>
-<div class="miTabs" id="miTabs"><button type="button" data-section="Home">Overview</button><button type="button" data-section="Library">Rotation</button><button type="button" data-section="Dates">Calendar</button></div>
+<div class="miTabs" id="miTabs"><button type="button" data-section="Home">Overview</button><button type="button" data-section="Playback">Playback</button><button type="button" data-section="Library">Rotation</button><button type="button" data-section="Dates">Calendar</button></div>
 <section id="miHome">
 <div class="miCard">
 <div class="miRow"><h2 class="miGrow">Server folder</h2><button id="miScan" type="button" class="miPrimary">Save &amp; scan</button></div>
@@ -56,14 +56,34 @@
 <div id="miPool" class="miLabel"></div><div id="miChoices" class="miTags"></div>
 <p style="margin-top:.75em">Calendar takes priority, then optional library matches, then everyday. This preview ignores media metadata and viewer history.</p>
 </div>
-<div class="miCard">
-<h2>Playback</h2>
-<div class="miRow"><label><input type="checkbox" id="miEnabled">Enabled</label><label><input type="checkbox" id="miMovies">Movies</label><label><input type="checkbox" id="miEpisodes">Episodes</label></div>
-<div class="miRow" style="margin:1em 0"><label class="miGrow">Time zone<input id="miZone" required></label><label class="miGrow">Recent picks to avoid<input id="miHistory" type="number" min="0" max="20" required></label><label class="miGrow">Series cooldown (min)<input id="miCooldown" type="number" min="0" max="1440" required></label></div>
-<p>History is per viewer. Zero minutes allows every episode request. Otherwise each same-series request restarts the timer.</p>
-<label><input id="miMatching" type="checkbox">Match Jellyfin tags, genres and studios</label>
-</div>
 </section>
+<section id="miPlayback" hidden>
+<div class="miCard"><div class="miRow"><h2 class="miGrow">Binge watching</h2><button type="button" id="miPreset">Use recommended settings</button></div>
+<p>Skip saved progress for movies, TV and anime. Allow one intro per series until a 90-minute break, and wait for 20 seconds of quiet between rapid starts. Assign the library named Anime automatically. Other library overrides stay as set.</p>
+<p class="miLabel" id="miPresetNote" role="status"></p></div>
+<div class="miCard">
+<div class="miRow"><h2 class="miGrow">When to play an intro</h2><label><input type="checkbox" id="miEnabled">Enable intros</label></div>
+<p>Moonfin must request an intro. Enable Cinema Mode on each device and include episodes if available.</p>
+<div id="miDefaults"></div>
+<p>Skip saved progress uses the viewer’s Jellyfin position. It also skips Play from beginning if a position is still saved. Unwatched only excludes completed titles too.</p>
+</div>
+<div class="miCard">
+<h2>Library overrides</h2>
+<p>Choose Anime for your anime libraries. A specific playback rule here overrides the defaults above. Off takes priority if libraries overlap.</p>
+<div id="miOverrides"></div>
+<details><summary>Also identify anime by metadata</summary><label>Exact tags or genres, separated by commas<input id="miAnimeTerms" placeholder="Anime"></label><p>Optional. Leave blank to use only the libraries marked Anime.</p></details>
+</div>
+<div class="miCard"><h2>Repeat protection</h2>
+<div class="miRow"><label class="miGrow">Rapid switching (seconds)<input id="miSwitchSeconds" type="number" min="0" max="300" required></label><label class="miGrow">Recent picks to avoid<input id="miHistory" type="number" min="0" max="20" required></label><label class="miGrow">Series cooldown (minutes)<input id="miCooldown" type="number" min="0" max="1440" required></label></div>
+<p>Set either timer to 0 to turn it off. Timers are per viewer. Each eligible request restarts the short timer. Returning to a series within its cooldown extends it.</p></div>
+<div class="miCard"><h2>Rotation settings</h2>
+<label>Calendar time zone<input id="miZone" required></label>
+<label><input id="miMatching" type="checkbox">Match clip tags, genres and studios</label>
+<p>Calendar events take priority. Matching chooses which intro plays after the playback rules allow one.</p>
+</div>
+<div class="miCard"><div class="miRow"><h2 class="miGrow">Why did it skip?</h2><button type="button" id="miRefreshStats">Refresh</button></div>
+<p>Server requests since restart, across all viewers. A pick does not confirm playback. If a device never asks for an intro, it won't appear here.</p>
+<div id="miStatsList" class="miTags" role="status"></div></div></section>
 <section id="miLibrary" class="miCard" hidden>
 <h2>Rotation</h2>
 <p>On makes a clip available. Everyday includes it outside special rules. Edit a clip to change its weight or library matches.</p>
@@ -80,8 +100,54 @@
 (function(){
  const page=document.getElementById('imnitaIntroPage'),find=id=>page.querySelector('#mi'+id);
  const guid='60ea8eac-69a5-4263-a34e-8108e9c34028',form=page.querySelector('form');
- const flags=['Enabled','Movies','Episodes','Matching'];
+ const flags=['Enabled','Matching'];
+ const choices=[['fresh','Skip saved progress'],['new','Unwatched only'],['always','Every request'],['off','Off']];
+ function rule(parent,label,id,options,value){
+  const row=node('label','miLine miRow'),control=node('select','miGrow');
+  control.id='mi'+id;control.setAttribute('aria-label',label);
+  for(const [key,text] of options)control.add(new Option(text,key));
+  control.value=value;control.onchange=changed;
+  row.append(node('span','miGrow miTitle',label),control);parent.append(row);
+  return control;
+ }
+ const norm=id=>String(id).replace(/-/g,'').toLowerCase();
+ function playback(libs){
+  find('PresetNote').textContent='';
+  const d=find('Defaults'),l=find('Overrides');d.replaceChildren();l.replaceChildren();
+  rule(d,'Movies','MovieMode',choices,cfg.Movies?cfg.MovieMode:'off');
+  rule(d,'TV episodes','EpisodeMode',choices,cfg.Episodes?cfg.EpisodeMode:'off');
+  rule(d,'Anime','AnimeMode',[['','Follow movies or TV'],...choices],cfg.AnimeMode||'');
+  find('AnimeTerms').value=cfg.AnimeTerms||'';
+  if(!Array.isArray(libs)){l.textContent='Library list unavailable. Saved overrides are preserved.';return}
+  if(!libs.length)l.textContent='No Jellyfin libraries found.';
+  for(const lib of libs){
+   if(!lib.Id)continue;
+   const key=norm(lib.Id),saved=(cfg.LibraryRules||[]).find(r=>norm(r.Id)===key);
+   const sel=rule(l,lib.Name,'Lib'+key,[['','Use defaults'],['anime','Anime'],...choices],saved?.Mode||'');
+   sel.dataset.library=key;sel.dataset.name=lib.Name;
+  }
+ }
+ find('Preset').onclick=()=>{
+  for(const k of ['MovieMode','EpisodeMode','AnimeMode'])find(k).value='fresh';
+  find('SwitchSeconds').value=20;find('Cooldown').value=90;
+  const anime=[...find('Overrides').querySelectorAll('select')].filter(el=>el.dataset.name.toLowerCase().trim()==='anime');
+  anime.forEach(el=>el.value='anime');
+  find('PresetNote').textContent=(anime.length?'Anime library assigned. ':'Choose your Anime libraries below. ')+'Review the changes and save to apply.';
+  changed();
+ };
+ function writePlayback(next){
+  next.MovieMode=find('MovieMode').value;next.Movies=next.MovieMode!=='off';
+  next.EpisodeMode=find('EpisodeMode').value;next.Episodes=next.EpisodeMode!=='off';
+  next.AnimeMode=find('AnimeMode').value;next.AnimeTerms=find('AnimeTerms').value.trim();
+  const rules=new Map((cfg.LibraryRules||[]).map(r=>[norm(r.Id),r]));
+  for(const s of find('Overrides').querySelectorAll('select')){
+   const Id=s.dataset.library;
+   if(s.value)rules.set(Id,{Id,Name:s.dataset.name,Mode:s.value});else rules.delete(Id);
+  }
+  next.LibraryRules=[...rules.values()];
+ }
  const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('ImnitaIntros/v2/'+name),dataType:'json'});
+ let playing,abort;
  let blocked=false,cfg,counts={},inventory={},savedFolder='',busy=false,dirty=false;
  function node(tag,cls,value){
   const el=document.createElement(tag);el.className=cls||'';if(value!=null)el.textContent=value;return el;
@@ -93,6 +159,7 @@
   find('Status').textContent=text;find('Status').className='miGrow '+(error?'miError':'miGood');
  }
  function tab(name){
+  if(name!=='Library')stopPreview();
   if(name==='Dates'&&cfg)calendar();
   for(const b of find('Tabs').children){
    const active=b.dataset.section===name;
@@ -167,7 +234,33 @@
   const line=node('div','miLine');line.append(main,detail);parent.append(line);
   return line;
  }
+
+ function stopPreview(){
+  abort?.abort();abort=null;
+  find("Clips").querySelectorAll(".miPreview").forEach(el=>el.replaceChildren());
+  if(playing){playing.pause();URL.revokeObjectURL(playing.src);playing.remove();playing=null}
+ }
+ page.addEventListener('pagehide',stopPreview);
+ async function preview(c,host){
+  stopPreview();
+  const request=new AbortController();abort=request;
+  const note=node('p','','Loading '+c.File+'…');host.replaceChildren(note);
+  try{
+   const url=ApiClient.getUrl('Videos/'+encodeURIComponent(c.ItemId)+'/stream.mp4',{Static:true});
+   const response=await fetch(url,{headers:{'X-Emby-Token':ApiClient.accessToken()},signal:request.signal,redirect:'error'});
+   if(!response.ok)throw new Error('HTTP '+response.status);
+   const blob=await response.blob();if(request.signal.aborted)return;
+   const player=node('video');playing=player;player.controls=true;player.playsInline=true;
+   player.style.cssText='width:100%;max-width:36em;border-radius:10px;background:black';
+   player.src=URL.createObjectURL(blob);
+   player.onerror=()=>{note.textContent='Browser could not decode this clip.'};
+   note.textContent='Browser preview · Original MP4 · Does not affect rotation';
+   host.append(player,button('Close preview',()=>{stopPreview();host.replaceChildren()}));
+   player.play().catch(()=>{});
+  }catch(e){if(!request.signal.aborted)note.textContent='Preview failed. '+e.message}
+ }
  function library(){
+  stopPreview();
   const f=find('Filter').value,q=find('Find').value.toLowerCase(),list=find('Clips');
   list.replaceChildren();
   for(const c of cfg.Clips){
@@ -178,7 +271,9 @@
    const detail=node('div','miDetail'),fields=node('div','miRow');
    fields.append(input(c,'Weight','Weight · 1–100','number'),input(c,'Match','Tags, genres or studios'));
    detail.append(fields,node('p','',c.File+' · '+(counts[c.File]||0)+' picks since restart. Separate exact matches with commas.'));
-   expandable(list,row,detail);
+   const host=node('div','miPreview');
+   row.append(button('Preview',()=>preview(c,host)));
+   expandable(list,row,detail).append(host);
   }
   find('Results').textContent=cfg.Clips.length?list.children.length+' of '+cfg.Clips.length+' clips':'Choose Save & scan on Overview to get started.';
  }
@@ -210,8 +305,18 @@
    if(open===e)line.querySelector('input[type=text]').focus();
   }
  }
+ function stats(report){
+  const box=find('StatsList');box.replaceChildren();
+  if(!report){box.textContent='Statistics unavailable.';return}
+  const total=Object.values(report.Counts||{}).reduce((n,x)=>n+x,0);
+  box.append(node('span','',total+' selected'));
+  for(const [key,text] of Object.entries({Switch:'Rapid switch',Series:'Series cooldown',Progress:'Saved progress',Watched:'Watched',Rule:'Rule off',Unavailable:'No eligible clip'}))
+   box.append(node('span','',text+' · '+(report.Skips?.[key]||0)));
+ }
+ find('RefreshStats').onclick=async()=>stats(await api('Health','GET').catch(()=>null));
  async function load(){
   const report=await api('Health','GET').catch(()=>null);
+  stats(report);
   counts=report?.Counts||{};
 
   const alert=find('Maintenance');
@@ -225,9 +330,10 @@
   }
   cfg=await ApiClient.getPluginConfiguration(guid);
   inventory=await api('Inventory','GET').catch(()=>({}));
+  playback(await api('Libraries','GET').catch(()=>null));
   savedFolder=cfg.Folder;
   for(const key of flags)find(key).checked=cfg[key];
-  for(const key of ['Folder','Zone','History','Cooldown'])find(key).value=cfg[key];
+  for(const key of ['Folder','Zone','History','Cooldown','SwitchSeconds'])find(key).value=cfg[key];
   find('Find').value='';find('Filter').value='all';
   today();library();calendar();summary();dirty=false;status('Settings loaded');
  }
@@ -242,15 +348,15 @@
   if(invalid){tab('Dates');calendar(invalid);return status('Check event name, dates and numbers.',true)}
   const bad=cfg.Clips.find(c=>!Number.isInteger(c.Weight)||c.Weight<1||c.Weight>100);
   if(bad)return status('Use weight 1–100 for '+bad.File,true);
-  if(!form.checkValidity()){tab('Home');form.reportValidity();return}
-  try{new Intl.DateTimeFormat('en',{timeZone:find('Zone').value.trim()})}catch{return status('Check your time zone.',true)}
+  if(!form.checkValidity()){tab(form.querySelector(':invalid')?.closest('#miPlayback')?'Playback':'Home');form.reportValidity();return}
+  try{new Intl.DateTimeFormat('en',{timeZone:find('Zone').value.trim()})}catch{tab('Playback');return status('Check your time zone.',true)}
   if(savedFolder!==find('Folder').value.trim()&&!scan)return status('Use Save & scan for a new folder.',true);
   lock(true);status(scan?'Scanning…':'Saving…');
   try{
-   const next={...cfg};
+   const next={...cfg};writePlayback(next);
    for(const key of flags)next[key]=find(key).checked;
    for(const key of ['Folder','Zone'])next[key]=find(key).value.trim();
-   for(const key of ['History','Cooldown'])next[key]=Number(find(key).value);
+   for(const key of ['History','Cooldown','SwitchSeconds'])next[key]=Number(find(key).value);
    if(scan)await ApiClient.ajax({type:'POST',url:ApiClient.getUrl('ImnitaIntros/v2/Apply'),data:JSON.stringify(next),contentType:'application/json'});
    else await ApiClient.updatePluginConfiguration(guid,next);
    await load();status(scan?'Scanned '+cfg.Clips.length+' clips':'Changes saved');
@@ -269,7 +375,7 @@
  find('Add').onclick=()=>{const e={Name:'',Enabled:true,Start:'',End:'',Numbers:''};cfg.Events.unshift(e);calendar(e);changed()};
  find('Find').oninput=library;find('Filter').onchange=library;
  find('Day').onchange=summary;find('Today').onclick=()=>{today();summary()};
- for(const key of [...flags,'Folder','Zone','History','Cooldown'])find(key).oninput=changed;
+ for(const key of [...flags,'AnimeTerms','Folder','Zone','History','Cooldown','SwitchSeconds'])find(key).oninput=changed;
  page.addEventListener('pageshow',refresh);
 })();
 </script></div></div></div></body></html>

@@ -78,13 +78,17 @@ public sealed class Rotation
     private sealed class Viewer
     {
         public List<string> Recent = new();
-        public Guid? Series;
+        public Dictionary<Guid,DateTimeOffset> Series = new();
         public DateTimeOffset Last;
     }
 
     private readonly Dictionary<Guid,Viewer> viewers = new();
     private readonly Dictionary<string,int> counts = new();
     private readonly object gate = new();
+
+    private readonly Dictionary<string,long> skips=new();
+    public void Skip(string reason) { lock(gate) skips[reason]=skips.GetValueOrDefault(reason)+1; }
+    public Dictionary<string,long> Skips() { lock(gate) return new(skips); }
 
     public Dictionary<string,int> Counts() { lock (gate) return new(counts); }
 
@@ -101,17 +105,28 @@ public sealed class Rotation
         return themed.Length>0 ? themed : allowed.Where(c=>c.Everyday).ToArray();
     }
 
-    public Clip? Pick(Clip[] pool, Guid user, Guid? series, DateTimeOffset now, int minutes, int history)
+    public Clip? Pick(Clip[] pool, Guid user, Guid? series, DateTimeOffset now, int minutes, int history, int switchSeconds=0)
     {
-        if (pool.Length==0) return null;
+        if (pool.Length==0) { Skip("Unavailable"); return null; }
         lock (gate)
         {
             if (!viewers.TryGetValue(user,out var viewer)) viewers[user]=viewer=new();
-            bool suppress=series.HasValue && series==viewer.Series && minutes>0 &&
-                now-viewer.Last < TimeSpan.FromMinutes(Math.Clamp(minutes,0,1440));
-            viewer.Series=series;
-            viewer.Last=now;
-            if (suppress) return null;
+            // Use only eligible requests. A burst should stay quiet until browsing stops.
+            var gap=TimeSpan.FromSeconds(Math.Clamp(switchSeconds,0,300));
+            bool rapid=gap>TimeSpan.Zero && viewer.Last!=default && now-viewer.Last<gap;
+            if (now>viewer.Last) viewer.Last=now;
+            if (series is Guid id && id!=Guid.Empty && minutes>0)
+            {
+                var previousTime=viewer.Series.GetValueOrDefault(id);
+                var window=TimeSpan.FromMinutes(Math.Clamp(minutes,0,1440));
+                if (viewer.Series.Count>=128 && !viewer.Series.ContainsKey(id))
+                    viewer.Series.Remove(viewer.Series.MinBy(kv=>kv.Value).Key);
+                // A rapid switch to a new series must not start a long cooldown by itself.
+                bool binge=previousTime!=default && now-previousTime<window;
+                if ((!rapid || binge) && now>previousTime) viewer.Series[id]=now;
+                if (binge) { Skip("Series"); return null; }
+            }
+            if (rapid) { Skip("Switch"); return null; }
             var candidates=pool.ToList();
             foreach (string previous in viewer.Recent.Take(Math.Clamp(history,0,20)))
             {
