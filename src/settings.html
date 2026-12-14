@@ -1,0 +1,116 @@
+<!doctype html>
+<html><head><title>Moonfin Intros</title></head>
+<body><div id="moonfinIntroPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-button,emby-input">
+<div data-role="content"><div class="content-primary">
+<style>
+#moonfinIntroPage .mi{max-width:960px;margin:auto;padding:1em}
+#moonfinIntroPage .miBox{border:1px solid #8796bb40;border-radius:14px;padding:1em;margin-bottom:1em;background:#8489dd08}
+#moonfinIntroPage .miBar{display:flex;flex-wrap:wrap;gap:1em;align-items:center}
+#moonfinIntroPage .mi input:not([type=checkbox]){padding:.65em;border:1px solid #aaa6;border-radius:6px;color:inherit;background:#8881;box-sizing:border-box;width:100%;min-width:5em}
+#moonfinIntroPage .mi input[type=checkbox]{accent-color:#bca6ff;width:17px;height:17px;vertical-align:middle}
+#moonfinIntroPage .mi button{cursor:pointer;border:0;border-radius:8px;padding:.7em 1em;color:inherit;background:#8489dd30;font-weight:600}
+#moonfinIntroPage .mi button.miPrimary{background:#cfbaff;color:#19152c}
+#moonfinIntroPage .mi button:disabled{opacity:.55}
+#moonfinIntroPage .mi table{width:100%;text-align:left;font-size:.93em}
+#moonfinIntroPage .mi td,#moonfinIntroPage .mi th{padding:.5em .3em;border-bottom:1px solid #9993}
+#moonfinIntroPage .mi p{line-height:1.5;opacity:.84}
+#moonfinIntroPage .mi th{white-space:nowrap}
+#moonfinIntroPage .mi .miActions{position:sticky;bottom:0;background:#201e32;color:white;z-index:2;padding:1em;border-radius:12px}
+#moonfinIntroPage .mi h2{margin-top:.25em}
+</style>
+<form class="mi">
+<h1>Moonfin Intros</h1>
+<div class="miBox">
+<h2>Local collection</h2>
+<p>Disable other intro providers first. Enable Cinema Mode on your clients. Scan a dedicated server folder of individual MP4s after adding files.</p>
+<div class="miBar"><label style="flex:1">Server folder<input id="miFolder" required></label><label>Time zone<input id="miZone" required></label></div>
+<p class="miBar"><label><input type="checkbox" id="miEnabled"> Enabled</label><label><input type="checkbox" id="miMovies"> Movies</label><label><input type="checkbox" id="miEpisodes"> Episodes</label></p>
+<div class="miBar"><label>Recent picks to avoid (0–20)<input id="miHistory" type="number" min="0" max="20" required></label>
+<label>Same series cooldown (minutes)<input id="miCooldown" type="number" min="0" max="1440" required></label></div>
+<p>History is per user. Set cooldown to 0 to allow every request. Each request for the same series restarts this timer.</p>
+</div>
+<div class="miBox"><h2 id="miTotal">Rotation</h2>
+<p>Seasonal clips take priority, then optional library matches, then everyday clips. Higher weight increases the chance of a pick. Recent picks are avoided where possible.</p>
+<label><input id="miMatching" type="checkbox"> Match Jellyfin tags, genres and studios</label>
+<p>Use comma-separated exact names. Picks count intro selections since restart, not completed views.</p>
+<input type="search" id="miFind" placeholder="Filter files" aria-label="Filter files">
+<div style="overflow:auto"><table><thead><tr><th>On</th><th>File</th><th>Everyday</th><th>Weight</th><th>Matches</th><th>Picks</th></tr></thead><tbody id="miClips"></tbody></table></div>
+</div>
+<div class="miBox"><h2>Calendar</h2>
+<p>Use MM-DD for annual dates or YYYY-MM-DD for one year. Both endpoints are included. Enter file numbers like 07,08,09,14. Review dated events each year.</p>
+<div style="overflow:auto"><table><thead><tr><th>On</th><th>Occasion</th><th>Start</th><th>End</th><th>Numbers</th><th></th></tr></thead><tbody id="miEvents"></tbody></table></div>
+<button type="button" id="miAdd">+ Add occasion</button></div>
+<div class="miBar miActions"><button class="miPrimary" type="submit">Save</button><button type="button" id="miScan">Save &amp; scan</button><span role="status" id="miStatus"></span></div>
+</form>
+<script>
+(function(){
+ const page=document.getElementById('moonfinIntroPage'),find=id=>page.querySelector('#mi'+id);
+ const guid='60ea8eac-69a5-4263-a34e-8108e9c34028',form=page.querySelector('form');
+ let cfg,counts={},busy=false;
+ const status=s=>find('Status').textContent=s;
+ const api=(name,type)=>ApiClient.ajax({type,url:ApiClient.getUrl('MoonfinIntros/'+name),dataType:'json'});
+ function row(body,obj,fields){
+  const tr=find(body).insertRow();
+  for(const key of fields){
+   const cell=tr.insertCell();
+   if(key==='File'){cell.textContent=obj.File;tr.dataset.name=obj.File.toLowerCase();continue}
+   const el=document.createElement('input');el.setAttribute('aria-label',key+' '+(obj.File||obj.Name||'event'));
+   if(typeof obj[key]==='boolean'){el.type='checkbox';el.checked=obj[key];el.onchange=()=>obj[key]=el.checked}
+   else{
+    el.value=obj[key]||'';
+    if(key==='Weight'){el.type='number';el.min=1;el.max=100;el.required=true}
+    else el.style.minWidth=key==='Match'?'13em':'8em';
+    el.oninput=()=>obj[key]=key==='Weight'?Number(el.value):el.value.trim();
+   }
+   cell.appendChild(el);
+  }
+  return tr.insertCell();
+ }
+ function events(){
+  find('Events').replaceChildren();
+  for(const e of cfg.Events){
+   const btn=document.createElement('button');btn.type='button';btn.textContent='Remove';
+   btn.onclick=()=>{cfg.Events=cfg.Events.filter(o=>o!==e);events()};
+   row('Events',e,['Enabled','Name','Start','End','Numbers']).appendChild(btn);
+  }
+ }
+ const flags=['Enabled','Movies','Episodes','Matching'];
+ async function load(){
+  cfg=await ApiClient.getPluginConfiguration(guid);
+  counts=await api('Counts','GET');
+  for(const key of flags)find(key).checked=cfg[key];
+  for(const key of ['Folder','Zone','History','Cooldown'])find(key).value=cfg[key];
+  find('Find').value='';find('Clips').replaceChildren();
+  find('Total').textContent='Rotation · '+cfg.Clips.length+' clips';
+  for(const c of cfg.Clips)row('Clips',c,['Enabled','File','Everyday','Weight','Match']).textContent=counts[c.File]||0;
+  events();
+ }
+ function valid(s){
+  const d=s.length===5?'2000-'+s:s;
+  return /^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d;
+ }
+ async function save(scan){
+  if(busy||!cfg||!form.reportValidity())return;
+  for(const e of cfg.Events)if(e.Enabled&&(!valid(e.Start)||!valid(e.End)||e.Start.length!==e.End.length||
+    (e.Start.length===10&&e.End<e.Start)||!/^\d+(\s*,\s*\d+)*$/.test(e.Numbers)))return status('Check dates and numbers for '+e.Name);
+  try{new Intl.DateTimeFormat('en',{timeZone:find('Zone').value.trim()})}catch{return status('Check your time zone')}
+  if(cfg.Folder!==find('Folder').value.trim()&&!scan)return status('Use Save & scan for a new folder.');
+  busy=true;status('Saving…');
+  try{
+   for(const key of flags)cfg[key]=find(key).checked;
+   for(const key of ['Folder','Zone'])cfg[key]=find(key).value.trim();
+   for(const key of ['History','Cooldown'])cfg[key]=Number(find(key).value);
+   await ApiClient.updatePluginConfiguration(guid,cfg);
+   if(scan){status('Scanning…');await api('Scan','POST');await load()}
+   status(scan?'Scanned '+cfg.Clips.length+' clips':'Saved');
+  }catch{status('Check the folder, server permissions and Jellyfin log.')}
+  finally{busy=false}
+ }
+ form.onsubmit=e=>{e.preventDefault();save(false)};
+ find('Scan').onclick=()=>save(true);
+ find('Add').onclick=()=>{cfg.Events.push({Name:'',Enabled:true,Start:'',End:'',Numbers:''});events()};
+ find('Find').oninput=()=>{for(const tr of find('Clips').rows)tr.hidden=!tr.dataset.name.includes(find('Find').value.toLowerCase())};
+ page.addEventListener('pageshow',()=>load().catch(()=>status('Could not load plugin settings. Check server logs.')));
+})();
+</script>
+</div></div></div></body></html>
